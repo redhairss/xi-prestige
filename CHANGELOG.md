@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.3.0 (22 December 2026)
+
+- **A clearer choice at Emeritus:** before you're asked, you see everything prestiging would give: the bonus (and what you have now), Battle Marks, the title, a new star, and the EXP rate for the run back to 75.
+- **Runs are timed** in play time. When the job reaches 75 again, you're told how long the run took and whether it's your best; the server hears about it; and you're told what the next rank needs.
+- **`!prestige history`:** when you reached each rank, each run's time, your best run, and the run you're on. Also "My history" at Emeritus.
+- **What the next rank needs** in `!prestige`, with your closest jobs: "Prestige 2 of DRK needs 3 jobs at 75: you have 1 (DRK). Closest: THF 70, DRG 49."
+- **A self-check** at server start and first log in. Anything missing after a Forever update is named in the log and by `!prestige check`. If prestiging can't work, it pauses instead of half working.
+- For Mistglass: run records and a "run finished" message (shown by Mistglass 0.9.2).
+- `tools/release.py` makes a Mods page release in one command.
+
+## 0.2.1 (22 December 2026)
+
+- Supports only the Forever version it was tested on (v0.5.6).
+
+## 0.2.0 (22 December 2026)
+
+- First public release: five ranks per job, capstones, Battle Marks, titles, server messages, stars and a page with Mistglass, and run rates as a share of the server's rate.

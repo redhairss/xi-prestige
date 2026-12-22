@@ -8,7 +8,15 @@
 -- Mistglass (the glass UI add-on) shows a prestige page and stars by your name. It asks with "!prestige mg" and reads
 -- the "[MG:P]" lines this sends back, hidden from the chat log; nothing is sent to a player who never asked.
 --
--- Kept in char vars: PRESTIGE_<JOB> = 0-5. Nothing else is saved, and no database or program file is changed: with the
+-- Run records (0.3.0): PRESTIGE_<JOB>_ON<rank> = when that rank was reached (os.time), PRESTIGE_<JOB>_RUN = the play time
+-- (seconds, +1) a run started at, PRESTIGE_<JOB>_T<rank> = how long the run after that rank took, PRESTIGE_<JOB>_BEST =
+-- the fastest. !prestige history shows them; Mistglass gets them as H lines.
+--
+-- Self-check (0.3.0): at server start and at the first log in, everything this relies on is looked for. Anything
+-- missing is named in the map server log; if it is something prestiging needs, prestiging pauses (the NPC says so)
+-- instead of half working. Bonuses already earned keep working where they can.
+--
+-- Kept in char vars: PRESTIGE_<JOB> = 0-5 (and the run records above). Nothing else is saved, and no database or program file is changed: with the
 -- mod off the bonuses are gone, your jobs stay at the level they have, and the ranks come back when it is on again.
 -- For other add-ons: xi.prestige.rank(player, job), xi.prestige.running(player), xi.prestige.bonuses(player).
 -- GPL-3.0
@@ -35,6 +43,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
+X.VERSION = '0.3.0'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -53,6 +62,131 @@ end
 
 local function log(text)
     print('[prestige] ' .. text)
+end
+
+-----------------------------------
+-- self-check
+-----------------------------------
+-- what prestiging can't do without: a missing one pauses it; the rest only lose one feature each (named in the log)
+local NEEDS = { 'mod', 'settings', 'effect', 'objType', 'module', 'msg' }
+local PLAYER_NEEDS = { 'getCharVar', 'setCharVar', 'getMainJob', 'getJobLevel', 'setLevel', 'addMod', 'getLocalVar',
+    'setLocalVar', 'printToPlayer', 'customMenu', 'timer', 'updateHealth', 'getName', 'isEngaged', 'hasStatusEffect' }
+local PLAYER_NICE = { delExp = 'the exp left over is not cleared', printToArea = 'the server-wide message is shown to you only',
+    addTitle = 'no title', setTitle = 'the title is not put on', getPlaytime = 'runs are timed by the clock, not play time',
+    addStatusEffect = 'no auto-Reraise', recalculateStats = '' }
+
+local function has(obj, key)
+    local ok, v = pcall(function() return obj[key] end)
+    return ok and v ~= nil
+end
+
+local function find(path)
+    local t = _G
+    for part in path:gmatch('[^%.]+') do
+        if type(t) ~= 'table' and type(t) ~= 'userdata' then
+            return nil
+        end
+
+        t = t[part]
+    end
+
+    return t
+end
+
+X.problems = {}   -- what the self-check found missing: { text, pauses }
+X.paused = nil    -- why prestiging is paused, when it is
+
+local function problem(text, pauses)
+    for _, p in ipairs(X.problems) do
+        if p[1] == text then
+            return
+        end
+    end
+
+    X.problems[#X.problems + 1] = { text, pauses }
+    print(string.format('[prestige] %s: %s', pauses and 'PAUSED' or 'self-check', text))
+    if pauses and not X.paused then
+        X.paused = text
+    end
+end
+
+X.checkServer = function()
+    for _, key in ipairs(NEEDS) do
+        if type(xi[key]) ~= 'table' then
+            problem('xi.' .. key .. ' is missing', true)
+        end
+    end
+
+    local nice = {
+        ['xi.experiencePoints.calculate'] = 'kills give the full rate during a run',
+        ['xi.regime.checkRegime'] = 'book and page exp give the full rate during a run',
+        ['xi.mob.onMobDeathEx'] = 'camp bonuses give the full rate during a run',
+        ['npcUtil.completeQuest'] = 'quest exp gives the full rate during a run',
+        ['npcUtil.completeMission'] = 'mission exp gives the full rate during a run',
+        ['npcUtil.giveReward'] = 'reward exp gives the full rate during a run',
+        ['GetZone'] = 'Emeritus can\'t be placed (use the commands)',
+        ['xi.title'] = 'no titles',
+        ['xi.settings.map.EXP_RATE'] = 'the run rate is worked out from 1x',
+    }
+    for path, loses in pairs(nice) do
+        if find(path) == nil then
+            problem(path .. ' is missing: ' .. loses, false)
+        end
+    end
+
+    return #X.problems == 0
+end
+
+-- once, at the first log in: the player functions (they can only be looked at on a player)
+local playerChecked = false
+X.checkPlayer = function(player)
+    if playerChecked then
+        return
+    end
+
+    playerChecked = true
+    for _, key in ipairs(PLAYER_NEEDS) do
+        if not has(player, key) then
+            problem('player:' .. key .. '() is missing', true)
+        end
+    end
+
+    for key, loses in pairs(PLAYER_NICE) do
+        if not has(player, key) and loses ~= '' then
+            problem('player:' .. key .. '() is missing: ' .. loses, false)
+        end
+    end
+
+    if #X.problems == 0 then
+        log(string.format('%s self-check: everything it needs is here', X.VERSION))
+    end
+end
+
+-----------------------------------
+-- time
+-----------------------------------
+-- a run is timed in play time where the server keeps it, else by the clock
+local function playClock(player)
+    local ok, t = pcall(function() return player:getPlaytime(true) end)
+    if ok and tonumber(t) and t > 0 then
+        return math.floor(t)
+    end
+
+    return os.time()
+end
+
+X.duration = function(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+    if h > 0 then
+        return string.format('%dh %02dm', h, m)
+    end
+
+    return m > 0 and string.format('%dm', m) or 'under a minute'
+end
+
+local function day(t)
+    return t and t > 0 and os.date('%d %b %Y', t) or nil
 end
 
 -- a menu's answer arrives while the menu is still closing: the next step waits a moment
@@ -111,6 +245,102 @@ X.stars = function(player)
     end
 
     return stars
+end
+
+-----------------------------------
+-- run records and history
+-----------------------------------
+local function var(name, what)
+    return 'PRESTIGE_' .. name .. '_' .. what
+end
+
+-- { on = { [rank] = os.time }, took = { [rank] = seconds }, best = seconds or 0, run = seconds so far or nil }
+X.history = function(player, job)
+    local name = JOBS[job]
+    local h = { on = {}, took = {}, best = player:getCharVar(var(name, 'BEST')) }
+    for rank = 1, MAX_RANK do
+        h.on[rank] = player:getCharVar(var(name, 'ON' .. rank))
+        h.took[rank] = player:getCharVar(var(name, 'T' .. rank))
+    end
+
+    local start = player:getCharVar(var(name, 'RUN'))
+    if start > 0 then
+        h.run = math.max(0, playClock(player) - (start - 1))
+    end
+
+    return h
+end
+
+local function startRun(player, job, rank)
+    local name = JOBS[job]
+    player:setCharVar(var(name, 'ON' .. rank), os.time())
+    player:setCharVar(var(name, 'RUN'), playClock(player) + 1)
+end
+
+-- the run of the main job is over when it reaches the level again: its time, and whether it is the best
+-- returns the seconds it took (nil when it wasn't timed: a run started before 0.3.0) and the best
+local function finishRun(player, job, rank)
+    local name = JOBS[job]
+    local start = player:getCharVar(var(name, 'RUN'))
+    if start <= 0 then
+        return nil, player:getCharVar(var(name, 'BEST'))
+    end
+
+    local took = math.max(1, playClock(player) - (start - 1))
+    player:setCharVar(var(name, 'RUN'), 0)
+    player:setCharVar(var(name, 'T' .. rank), took)
+    local best = player:getCharVar(var(name, 'BEST'))
+    if best == 0 or took < best then
+        best = took
+        player:setCharVar(var(name, 'BEST'), best)
+    end
+
+    return took, best
+end
+
+-- what the main job's next rank still needs, in a sentence; nil when it is ready or done
+X.nextHint = function(player)
+    local job = player:getMainJob()
+    local name, rank = JOBS[job], X.rank(player, job)
+    if not name or rank >= MAX_RANK then
+        return nil
+    end
+
+    local need = tonumber(S.JOBS_NEEDED[rank + 1]) or #JOBS
+    local ready, close = {}, {}
+    for j = 1, #JOBS do
+        local lv = player:getJobLevel(j)
+        if lv >= NEED or X.rank(player, j) > 0 then
+            ready[#ready + 1] = JOBS[j]
+        elseif lv > 1 then
+            close[#close + 1] = { JOBS[j], lv }
+        end
+    end
+
+    local parts = {}
+    if #ready < need then
+        table.sort(close, function(a, b) return a[2] > b[2] end)
+        local near = {}
+        for i = 1, math.min(3, #close) do
+            near[i] = close[i][1] .. ' ' .. close[i][2]
+        end
+
+        parts[#parts + 1] = string.format('%d jobs at %d: you have %d%s', need, NEED, #ready,
+            #ready > 0 and ' (' .. table.concat(ready, ', ') .. ')' or '')
+        if #near > 0 then
+            parts[#parts] = parts[#parts] .. '. Closest: ' .. table.concat(near, ', ')
+        end
+    end
+
+    if player:getJobLevel(job) < NEED then
+        table.insert(parts, 1, string.format('%s back to %d (now %d)', name, NEED, player:getJobLevel(job)))
+    end
+
+    if #parts == 0 then
+        return nil
+    end
+
+    return string.format('Prestige %d of %s needs %s.', rank + 1, name, table.concat(parts, '; and '))
 end
 
 -- { [mod id] = amount }: every job's bonus at its rank, and the capstones of the jobs at Prestige 5
@@ -253,6 +483,14 @@ X.sendData = function(player, full)
         end
     end
 
+    -- H: a prestiged job's record: when each rank came, how long each run took, the best, this run so far
+    for job, name in ipairs(JOBS) do
+        if ranks[job] > 0 then
+            local h = X.history(player, job)
+            mg(player, string.format('H|%s|%s|%s|%d|%d', name, list(h.on), list(h.took), h.best, h.run or -1))
+        end
+    end
+
     local rates = {}
     for rank = 1, MAX_RANK do
         rates[rank] = X.runRate(rank)
@@ -270,7 +508,9 @@ end
 X.refusal = function(player)
     local job = player:getMainJob()
     local name, rank = JOBS[job], X.rank(player, job)
-    if not name then
+    if X.paused then
+        return 'Prestige is paused until it is updated for this server version (' .. X.paused .. ').'
+    elseif not name then
         return 'That job can\'t be prestiged here.'
     elseif not S.ALLOW_HARDCORE and (tonumber(player:getCharVar('[HC]Mode')) or 0) > 0 then
         return 'Hardcore, Randomized and Era characters can\'t prestige.'
@@ -288,6 +528,47 @@ X.refusal = function(player)
     elseif player:hasStatusEffect(xi.effect.LEVEL_SYNC) or player:hasStatusEffect(xi.effect.LEVEL_RESTRICTION) then
         return 'Not while you are level synced or level restricted.'
     end
+end
+
+-- what prestiging the main job now would give, line by line (the NPC shows it before asking)
+X.preview = function(player)
+    local job = player:getMainJob()
+    local name, at = JOBS[job], X.rank(player, job)
+    local to, lines = at + 1, {}
+    for _, b in ipairs(S.BONUSES[name] or {}) do
+        local new, old = tonumber(b[3][to]) or 0, at > 0 and tonumber(b[3][at]) or 0
+        if new ~= 0 then
+            lines[#lines + 1] = 'On every job, for good: ' .. string.format(b[2], new) ..
+                (old ~= 0 and string.format(' (now %s)', string.format(b[2], old)) or '') .. '.'
+        end
+    end
+
+    local cap = S.CAPSTONES[name]
+    if to == MAX_RANK and cap then
+        lines[#lines + 1] = 'And its capstone, on every job: ' .. cap[3] .. '.'
+    end
+
+    local marks = tonumber(S.MARKS[to]) or 0
+    if marks > 0 and X.hasMarks() then
+        lines[#lines + 1] = string.format('%d Battle Marks.', marks)
+    end
+
+    if to == 1 and S.TITLE and xi.title and xi.title['PARAGON_OF_' .. JOB_TITLES[job] .. '_EXCELLENCE'] then
+        lines[#lines + 1] = string.format('The title Paragon of %s Excellence.', (JOB_TITLES[job]:gsub('_', ' '):lower():gsub('(%a)(%a*)', function(a, b) return a:upper() .. b end)))
+    end
+
+    if at == 0 then
+        local after = X.prestiged(player) + 1
+        for i, need in ipairs(S.STARS) do
+            if after == need then
+                lines[#lines + 1] = string.format('A new star by your name (%d of %d).', i, #S.STARS)
+            end
+        end
+    end
+
+    lines[#lines + 1] = string.format('Then %s levels back to %d at %sx experience (your other jobs keep the normal rate).',
+        name, NEED, tostring(X.runRate(to)))
+    return lines
 end
 
 local function announce(player, text)
@@ -362,6 +643,7 @@ X.start = function(player, job, rank)
         player:setCharVar('expLost', 0)
     end)
 
+    pcall(startRun, player, job, rank + 1)
     X.refresh(player)
     log(string.format('%s: %s is now Prestige %d', player:getName(), name, rank + 1))
     tell(player, string.format('%s is now Prestige %d, and starts again at level 1!', name, rank + 1))
@@ -383,6 +665,43 @@ X.start = function(player, job, rank)
     if player:getLocalVar('PRESTIGE_MG') ~= 0 then
         X.sendData(player, false)
         mg(player, string.format('NEW|%s|%d|%d', name, rank + 1, stars))
+    end
+
+    return true
+end
+
+-- the main job is back at the level: the run is over
+X.levelUp = function(player)
+    if player:getObjType() ~= xi.objType.PC or isBot(player) then
+        return false
+    end
+
+    local job = player:getMainJob()
+    local name, rank = JOBS[job], X.rank(player, job)
+    if not name or rank == 0 or player:getJobLevel(job) ~= NEED then
+        return false
+    end
+
+    local took, best = finishRun(player, job, rank)
+    log(string.format('%s: %s run after Prestige %d is done%s', player:getName(), name, rank,
+        took and ' in ' .. X.duration(took) or ''))
+    if took then
+        tell(player, string.format('%s is back to %d! Your Prestige %d run took %s of play%s.', name, NEED, rank, X.duration(took),
+            took == best and ' (your best ' .. name .. ' run yet)' or ', best ' .. X.duration(best)))
+    else
+        tell(player, string.format('%s is back to %d! Your Prestige %d run is done.', name, NEED, rank))
+    end
+
+    if S.ANNOUNCE then
+        announce(player, string.format('%s has finished a Prestige %d run on %s%s!', player:getName(), rank, name,
+            took and ' in ' .. X.duration(took) or ''))
+    end
+
+    tell(player, X.nextHint(player) or (rank < MAX_RANK and string.format('%s is ready for Prestige %d. See %s in Upper Jeuno.', name, rank + 1, S.NPC.name)
+        or string.format('%s has all five ranks.', name)))
+    if player:getLocalVar('PRESTIGE_MG') ~= 0 then
+        X.sendData(player, false)
+        mg(player, string.format('DONE|%s|%d|%d|%d', name, rank, took or -1, best or 0))
     end
 
     return true
@@ -423,6 +742,38 @@ local function showBonuses(player)
     end
 end
 
+local function showHistory(player)
+    local any = false
+    for job, name in ipairs(JOBS) do
+        local rank = X.rank(player, job)
+        if rank > 0 then
+            any = true
+            local h = X.history(player, job)
+            local parts = {}
+            for r = 1, rank do
+                local bits = {}
+                bits[#bits + 1] = day(h.on[r]) or 'before records'
+                if h.took[r] > 0 then
+                    bits[#bits + 1] = 'run ' .. X.duration(h.took[r])
+                end
+
+                parts[#parts + 1] = string.format('P%d %s', r, table.concat(bits, ', '))
+            end
+
+            local tail = h.best > 0 and ('; best run ' .. X.duration(h.best)) or ''
+            if h.run then
+                tail = tail .. string.format('; this run %s so far', X.duration(h.run))
+            end
+
+            tell(player, string.format('%s: %s%s', name, table.concat(parts, '; '), tail))
+        end
+    end
+
+    if not any then
+        tell(player, 'No job has been prestiged yet.')
+    end
+end
+
 local function showRewards(player)
     for _, name in ipairs(JOBS) do
         local parts = {}
@@ -450,6 +801,14 @@ local function showStatus(player)
             tostring(X.runRate(rank))))
     else
         tell(player, X.refusal(player) or string.format('%s is ready for Prestige %d. See %s in Upper Jeuno.', name, rank + 1, S.NPC.name))
+    end
+
+    local hint = X.nextHint(player)
+    if hint and X.running(player) then
+        tell(player, hint)
+    elseif hint and X.refusal(player) and not X.paused then
+        -- (the refusal said one thing it needs; the hint says all of it, and what is closest)
+        tell(player, hint)
     end
 end
 
@@ -486,15 +845,9 @@ local function npcMenu(player)
             end
 
             local now, at = p:getMainJob(), X.rank(p, p:getMainJob())
-            for _, b in ipairs(S.BONUSES[JOBS[now]] or {}) do
-                if b[3][at + 1] ~= 0 then
-                    tell(p, 'You get, on every job: ' .. string.format(b[2], b[3][at + 1]) .. '.')
-                end
-            end
-
-            local cap = S.CAPSTONES[JOBS[now]]
-            if at + 1 == MAX_RANK and cap then
-                tell(p, 'And its capstone, on every job: ' .. cap[3] .. '.')
+            tell(p, string.format('Prestige %d for %s gives you:', at + 1, JOBS[now]))
+            for _, line in ipairs(X.preview(p)) do
+                tell(p, line)
             end
 
             tell(p, string.format('Your %s goes back to level 1. Gear it can\'t wear comes off. This can\'t be undone.', JOBS[now]))
@@ -510,6 +863,7 @@ local function npcMenu(player)
         end },
         { 'My progress', progress },
         { 'My bonuses', showBonuses },
+        { 'My history', showHistory },
         { 'What each job gives', showRewards },
     })
 end
@@ -524,6 +878,16 @@ xi.module.registerCommand('prestige', {
             showBonuses(player)
         elseif what == 'rewards' then
             showRewards(player)
+        elseif what == 'history' then
+            showHistory(player)
+        elseif what == 'check' then
+            if #X.problems == 0 then
+                tell(player, string.format('Prestige %s: everything it needs is here.', X.VERSION))
+            else
+                for _, pr in ipairs(X.problems) do
+                    tell(player, (pr[2] and 'Paused: ' or 'Missing: ') .. pr[1])
+                end
+            end
         elseif what == 'mg' or what == 'mgfull' then
             X.sendData(player, what == 'mgfull')
         elseif what == 'page' then
@@ -531,7 +895,7 @@ xi.module.registerCommand('prestige', {
             mg(player, 'OPEN')
         else
             showStatus(player)
-            tell(player, '!prestige bonuses: what you have.   !prestige rewards: what each job gives.')
+            tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
         end
     end,
 })
@@ -648,8 +1012,17 @@ end
 -----------------------------------
 -- hooks
 -----------------------------------
+m:addOverride('xi.player.onPlayerLevelUp', function(player)
+    super(player)
+    local ok, err = pcall(X.levelUp, player)
+    if not ok then
+        log('level up: ' .. tostring(err))
+    end
+end)
+
 m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
     local result = super(player, firstLogin, zoning)
+    pcall(X.checkPlayer, player)
     player:timer(1, function(p)
         local ok, err = pcall(X.refresh, p)
         if not ok then
@@ -691,6 +1064,7 @@ end
 
 m:addOverride('xi.server.onServerStart', function()
     super()
+    pcall(X.checkServer)
 
     -- Every module is loaded by now, so these also cover the ones that load after this file.
     if xi.regime and xi.regime.checkRegime then

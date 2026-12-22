@@ -36,6 +36,7 @@ function E:addTitle(t) self.titles = self.titles or {}; self.titles[t] = true en
 local AREA = {}; function E:printToArea(t) AREA[#AREA + 1] = t end
 function E:getMaster() return self.master end  function E:getCursorTarget() return self.cursor end
 function E:printToPlayer(t) self.said[#self.said + 1] = t end
+local CLOCK = 100000; function E:getPlaytime() return CLOCK end
 function E:timer(ms, fn) TIMERS[#TIMERS + 1] = { self, fn } end
 function E:customMenu(t) self.menu = t; assert(#t.options <= 4); for _, o in ipairs(t.options) do assert(#o[1] <= 40, o[1]) end end
 local function run() while #TIMERS > 0 do local t = table.remove(TIMERS, 1); t[2](t[1]) end end
@@ -45,11 +46,12 @@ local function heard(p, t) for _, s in ipairs(p.said) do if s:find(t, 1, true) t
 -- the server's own functions, then the module over them
 dofile(SV .. '/scripts/globals/experience_points.lua')
 local realCalc = xi.experiencePoints.calculate
-xi.player.onGameIn = function() return 'in' end; xi.server.onServerStart = function() end
+xi.player.onGameIn = function() return 'in' end; xi.player.onPlayerLevelUp = function() end; xi.server.onServerStart = function() end
 local bookSeen, missionSeen
 xi.regime.checkRegime = function(p, boom) bookSeen = xi.settings.main.BOOK_EXP_RATE; if boom == 'boom' then error('page') end; p:addExp(100 * bookSeen) end
 xi.mob.onMobDeathEx = function(mob, p, a, b) ok(mob == 'mob' and a == true and b == false, 'arguments kept'); bookSeen = xi.settings.main.BOOK_EXP_RATE; return 'dead' end
 npcUtil.completeMission = function(p, a, b, c) missionSeen = xi.settings.main.EXP_RATE; return true, nil, c end
+npcUtil.completeQuest = function() return true end; npcUtil.giveReward = function() return true end
 xi.module.registry, xi.module.commandRegistry = { { name = 'battle_marks', enabled = true } }, {}
 local mod = dofile(LUA .. 'prestige.lua')
 local cmds = {}; for _, c in ipairs(xi.module.commandRegistry) do cmds[c.name] = c.command end
@@ -60,7 +62,7 @@ for _, o in ipairs(mod.overrides) do
     local parts = utils.splitStr(name); local t = _G; for i = 1, #parts - 1 do t = t[parts[i]] end
     applyOverride(t, parts[#parts], fn, name, 'prestige.lua'); applied = applied + 1
 end
-ok(applied == 3, 'three overrides'); xi.server.onServerStart()
+ok(applied == 4, 'four overrides'); xi.server.onServerStart()
 ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -96, 'the NPC stands in Upper Jeuno')
 for _, l in ipairs(LOG) do ok(not l:find('no stat', 1, true), l) end
 -- settings make sense: 18 jobs, five steps each, never going down
@@ -112,7 +114,7 @@ p.eff[113] = nil; xi.prestige.refresh(p); ok(p.eff[113] and p.raised == 2, 'back
 p.said = {}; cmds.prestige.onTrigger(p, 'mgfull'); local j, c = 0, 0
 for _, t in ipairs(p.said) do if t:find('[MG:P]J|', 1, true) then j = j + 1 elseif t:find('[MG:P]C|', 1, true) then c = c + 1 end end
 ok(j == 20 and c == 18 and heard(p, '[MG:P]J|DRK|Attack +%d|5,10,15,20,25') and heard(p, '[MG:P]C|PUP|Auto-Reraise'), 'bonus lines')
-p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(#p.said == 1 and heard(p, '|1,3,5,8,12|75|1,3,6,10,18|8|') and heard(p, '|8,6,5,4,3|20'), 'one line, with the rates')
+p.said = {}; cmds.prestige.onTrigger(p, 'mg'); local rl = 0; for _, l in ipairs(p.said) do if l:find('[MG:P]R|', 1, true) then rl = rl + 1 end end; ok(rl == 1 and heard(p, '|1,3,5,8,12|75|1,3,6,10,18|8|') and heard(p, '|8,6,5,4,3|20'), 'one line, with the rates')
 -- a server without Battle Marks: none paid, and Mistglass told there are none
 xi.module.registry = {}; p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(heard(p, '|8|-1|'), 'no marks to show')
 local nomarks = entity(1, 78, 'NoMarks'); nomarks.jobs = { [8] = 75 }; nomarks.vars.XIFO_BATTLE_MARKS = 0; ok(xi.prestige.start(nomarks, 8, 0) and nomarks.vars.XIFO_BATTLE_MARKS == 0 and not heard(nomarks, 'Battle Marks'), 'no marks paid')
@@ -157,4 +159,51 @@ for nj = 0, 18 do for i, name in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'TH
     ok(xi.prestige.stars(q) == want[nj], 'stars at ' .. nj) end
 -- every capstone is a stat this server has (or Reraise)
 for name, cap in pairs(S.CAPSTONES) do ok(cap[1] == 'RERAISE' or xi.mod[cap[1]], 'capstone ' .. name) end
+-- 0.3.0: the confirm preview, run records, the run-finished message, the next-rank hint, history, the self-check
+local X = xi.prestige
+local r = entity(1, 70, 'Runner'); r.jobs = { [8] = 75, [6] = 70, [14] = 49, [2] = 7 }; r.vars.XIFO_BATTLE_MARKS = 0
+local pv = table.concat(X.preview(r), ' / ')
+ok(pv:find('Attack +5', 1, true) and pv:find('300 Battle Marks', 1, true) and pv:find('Paragon of Dark Knight Excellence', 1, true)
+    and pv:find('A new star by your name (1 of 5)', 1, true) and pv:find('at 8x experience', 1, true), 'preview: ' .. pv)
+PLACED.onTrigger(r); pick(r, 'Prestige this job'); ok(heard(r, 'Prestige 1 for DRK gives you:') and heard(r, '300 Battle Marks.'), 'the NPC shows the preview'); r.menu = nil
+CLOCK = 100000; ok(X.start(r, 8, 0), 'prestiged'); ok(r.vars.PRESTIGE_DRK_ON1 > 0 and r.vars.PRESTIGE_DRK_RUN == 100001, 'run started: date and play clock')
+r.vars.PRESTIGE_THF = nil
+pv = table.concat(X.preview(r), ' / ')
+-- the hint while running: DRK back to 75, and 3 jobs (has DRK only): THF and DRG closest
+local hint = X.nextHint(r); ok(hint and hint:find('DRK back to 75 (now 1)', 1, true) and hint:find('3 jobs at 75: you have 1 (DRK)', 1, true) and hint:find('Closest: THF 70, DRG 49, MNK 7', 1, true), 'hint: ' .. tostring(hint))
+r.said = {}; cmds.prestige.onTrigger(r); ok(heard(r, 'Leveling back up') and heard(r, 'Closest: THF 70'), '!prestige shows the hint')
+-- levels on the way don't finish it; 75 does, with the time of play
+r.jobs[8] = 40; xi.player.onPlayerLevelUp(r); ok(r.vars.PRESTIGE_DRK_RUN == 100001, 'not yet at 40')
+CLOCK = 100000 + 3 * 3600 + 12 * 60; r.jobs[8] = 75; r.said = {}; AREA = {}; r.loc.PRESTIGE_MG = 1
+xi.player.onPlayerLevelUp(r)
+ok(heard(r, 'DRK is back to 75! Your Prestige 1 run took 3h 12m of play (your best DRK run yet).'), 'run done, timed')
+ok(r.vars.PRESTIGE_DRK_RUN == 0 and r.vars.PRESTIGE_DRK_T1 == 11520 and r.vars.PRESTIGE_DRK_BEST == 11520, 'run saved')
+ok(#AREA >= 1 and AREA[#AREA]:find('finished a Prestige 1 run on DRK in 3h 12m', 1, true), 'the server hears')
+ok(heard(r, 'Prestige 2 of DRK needs 3 jobs at 75'), 'what next')
+ok(heard(r, '[MG:P]DONE|DRK|1|11520|11520') and heard(r, '[MG:P]H|DRK|'), 'Mistglass told')
+-- a second, faster run is the new best; a slower one isn't
+r.jobs[6], r.jobs[14] = 75, 75; CLOCK = 200000; ok(X.start(r, 8, 1), 'prestige 2'); CLOCK = 200000 + 2 * 3600; r.jobs[8] = 75; r.said = {}
+xi.player.onPlayerLevelUp(r); ok(r.vars.PRESTIGE_DRK_BEST == 7200 and heard(r, 'took 2h 00m'), 'a new best')
+-- the rank but no level after the run doesn't count twice; a run from before records just says it's done
+xi.player.onPlayerLevelUp(r); ok(r.vars.PRESTIGE_DRK_T2 == 7200, 'once')
+local old = entity(1, 71, 'Old'); old.jobs = { [8] = 75 }; old.vars.PRESTIGE_DRK = 1; xi.player.onPlayerLevelUp(old)
+ok(heard(old, 'Your Prestige 1 run is done.') and not old.vars.PRESTIGE_DRK_T1, 'an untimed run')
+-- not a bot, not another job, not a job never prestiged
+local bot = entity(1, 72, 'Bot'); bot.jobs = { [8] = 75 }; bot.vars.PRESTIGE_DRK = 1; bot.vars['[Bot]Started'] = 1; ok(not X.levelUp(bot), 'not a bot')
+local fresh = entity(1, 73, 'Fresh'); fresh.jobs = { [8] = 75 }; ok(not X.levelUp(fresh), 'never prestiged')
+-- history
+r.said = {}; cmds.prestige.onTrigger(r, 'history'); ok(heard(r, 'DRK: P1 ') and heard(r, 'run 3h 12m') and heard(r, 'run 2h 00m') and heard(r, 'best run 2h 00m'), 'history')
+old.said = {}; cmds.prestige.onTrigger(old, 'history'); ok(heard(old, 'P1 before records'), 'history from before records')
+fresh.said = {}; cmds.prestige.onTrigger(fresh, 'history'); ok(heard(fresh, 'No job has been prestiged yet.'), 'no history')
+ok(X.duration(59) == 'under a minute' and X.duration(61) == '1m' and X.duration(3600 * 26 + 5 * 60) == '26h 05m', 'durations')
+-- the self-check: all here; then a missing piece pauses prestiging, a nice-to-have doesn't
+ok(#X.problems == 0, 'self-check clean: ' .. (X.problems[1] and X.problems[1][1] or ''))
+cmds.prestige.onTrigger(r, 'check'); ok(heard(r, 'everything it needs is here'), '!prestige check')
+local savedCalc = xi.experiencePoints.calculate; xi.experiencePoints.calculate = nil; X.checkServer(); xi.experiencePoints.calculate = savedCalc
+ok(X.problems[1] and not X.problems[1][2] and not X.paused, 'a nice-to-have missing: logged, not paused')
+local saved = xi.effect; xi.effect = nil; X.checkServer(); xi.effect = saved
+ok(X.paused and X.paused:find('xi.effect', 1, true), 'a need missing: paused')
+local z = entity(1, 74, 'Paused'); z.jobs = { [8] = 75 }; ok(not X.start(z, 8, 0) and heard(z, 'Prestige is paused') and not z.vars.PRESTIGE_DRK, 'paused: no prestige')
+z.said = {}; cmds.prestige.onTrigger(z, 'check'); ok(heard(z, 'Paused: xi.effect is missing'), 'check names it')
+X.paused, X.problems = nil, {}
 io.write('ALL PASSED: ', n, ' checks\n')
