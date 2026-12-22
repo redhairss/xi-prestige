@@ -1,0 +1,28 @@
+{
+  "id": "prestige",
+  "name": "Prestige",
+  "version": "0.2.0",
+  "author": "redhairss",
+  "description": "Start a level 75 job over from level 1 for a permanent bonus on every job, up to five times per job: Battle Marks, titles, capstones, and stars by your name with Mistglass.",
+  "supports": [
+    "v0.5.*"
+  ],
+  "modules": [
+    "prestige"
+  ],
+  "install": "install.py",
+  "update": {
+    "github": "redhairss/xi-prestige",
+    "asset": "prestige-*.zip"
+  },
+  "links": [
+    {
+      "name": "Readme",
+      "url": "https://github.com/redhairss/xi-prestige#readme"
+    },
+    {
+      "name": "Mistglass UI",
+      "url": "https://github.com/redhairss/mistglass"
+    }
+  ]
+}
