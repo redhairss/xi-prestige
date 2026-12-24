@@ -1,0 +1,20 @@
+{
+  "id": "prestige",
+  "name": "Prestige",
+  "author": "redhairss",
+  "category": "Gameplay",
+  "install_type": "launcher",
+  "description": "Start a level 75 job over from level 1 for a permanent bonus on every job, up to five times per job: Battle Marks, titles, capstones, and stars by your name with Mistglass.",
+  "note": "Each release lists the Forever versions it was tested on. Back up your world before enabling. Prestiging can't be undone.",
+  "links": [
+    { "name": "Releases", "url": "https://github.com/redhairss/xi-prestige/releases/latest" },
+    { "name": "Guide", "url": "https://github.com/redhairss/xi-prestige#readme" }
+  ],
+  "update": {
+    "github": "redhairss/xi-prestige",
+    "asset": "prestige-*.zip"
+  },
+  "banner": "fig-jobs",
+  "scene": "plateau",
+  "palette": "sapphire"
+}

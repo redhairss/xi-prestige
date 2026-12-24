@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (23 December 2026)
+
+- Supports Forever v0.5.7 as well as v0.5.6.
+- The readme explains installing and updating from the launcher with **Add from GitHub...**.
+- Nothing changed in how Prestige plays.
+
 ## 0.3.0 (22 December 2026)
 
 - **A clearer choice at Emeritus:** before you're asked, you see everything prestiging would give: the bonus (and what you have now), Battle Marks, the title, a new star, and the EXP rate for the run back to 75.

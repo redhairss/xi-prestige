@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, 18 jobs.
 
-> Version 0.3.0, for XI: Forever Offline v0.5.6. Played on a live server since 0.2.0. Back up your world before you turn it on.
+> Version 0.3.1, tested on XI: Forever Offline v0.5.6, v0.5.7. Played on a live server since 0.2.0. Back up your world before you turn it on.
 
 ## How it works
 
@@ -82,7 +82,11 @@ Mistglass asks the server with `!prestige mg` and reads the answer out of the ch
 
 ## Install
 
-In the launcher: OPTIONS > Mods > Add a mod..., pick the zip, and turn it on. It changes no database tables and no program files. If you turn it off, the bonuses stop and your jobs stay at the level they have. Your ranks come back when you turn it on again. (Marks and titles you were given stay yours.)
+In the launcher, with the game closed: **OPTIONS > Mods > Add from GitHub...**, type `redhairss/xi-prestige`, and press OK. It downloads the newest release for your Forever version, checks it, installs it and turns it on. (Or download the zip from [Releases](https://github.com/redhairss/xi-prestige/releases/latest) and use **Add a mod...**.)
+
+**Updates** come the same way: **Check for mod updates** on the Mods page. After a Forever update that Prestige doesn't list yet, the launcher sets it aside; once a release here supports your version, it goes back in at PLAY. Your ranks are kept the whole time.
+
+It changes no database tables and no program files. If you turn it off, the bonuses stop and your jobs stay at the level they have. Your ranks come back when you turn it on again. (Marks and titles you were given stay yours.)
 
 Playing with any mod on takes the shield off hardcore characters. That's the launcher's own rule. They can't prestige unless you allow it in the settings.
 

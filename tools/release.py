@@ -79,6 +79,15 @@ def main():
         fail("X.VERSION was not found once in prestige.lua")
     with open(LUA, "w", encoding="utf-8", newline="\n") as f:
         f.write(lua)
+    for name in ("README.md", os.path.join("mod", "README.md")):   # the readme's version line follows
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            text = f.read()
+        text, count = re.subn(r"> Version \S+, tested on XI: Forever Offline [^.]*(?:\.\d+[^.]*)*\. Played",
+                              lambda m: "> Version %s, tested on XI: Forever Offline %s. Played" % (version, ", ".join(sup)), text)
+        if count != 1:
+            fail("the version line was not found once in " + name)
+        with open(os.path.join(ROOT, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
     print("  version %s, supports %s" % (version, ", ".join(sup)))
 
     if a.kit:
