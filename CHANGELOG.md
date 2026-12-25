@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 (25 December 2026)
+
+- Supports Forever v0.5.8 as well as v0.5.6 and v0.5.7.
+- Nothing changed in how Prestige plays: your ranks, runs and settings carry on.
+
 ## 0.3.1 (23 December 2026)
 
 - Supports Forever v0.5.7 as well as v0.5.6.
