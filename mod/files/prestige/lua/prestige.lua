@@ -10,7 +10,10 @@
 --
 -- Run records (0.3.0): PRESTIGE_<JOB>_ON<rank> = when that rank was reached (os.time), PRESTIGE_<JOB>_RUN = the play time
 -- (seconds, +1) a run started at, PRESTIGE_<JOB>_T<rank> = how long the run after that rank took, PRESTIGE_<JOB>_BEST =
--- the fastest. !prestige history shows them; Mistglass gets them as H lines.
+-- the fastest, PRESTIGE_<JOB>_DONE = the rank whose run is finished,
+-- PRESTIGE_<JOB>_PERKS = points in its three perks (three digits), PRESTIGE_<JOB>_RVW / _RVAT / _RVL = the rival's defeats
+-- this run, when it is due, and how often it beat you since; PRESTIGE_RIVAL_WON / _LOST = the score of all time.
+-- PRESTIGE_<JOB>_MS = the last milestone reached (rank * 1000 + level). !prestige history shows them; Mistglass gets them as H lines.
 --
 -- Self-check (0.3.0): at server start and at the first log in, everything this relies on is looked for. Anything
 -- missing is named in the map server log; if it is something prestiging needs, prestiging pauses (the NPC says so)
@@ -37,13 +40,151 @@ S.JOBS_NEEDED = S.JOBS_NEEDED or { 1, 3, 5, 8, 12 }
 S.MARKS = S.MARKS or { 300, 500, 750, 1000, 1500 }
 S.STARS = S.STARS or { 1, 3, 6, 10, 18 }
 S.CAPSTONES = S.CAPSTONES or {}
+S.MILESTONES = S.MILESTONES or {
+    { 15, 25,  { { 'REGEN', 1, 'Regen +1' }, { 'REFRESH', 1, 'Refresh +1' } } },
+    { 30, 50,  { { 'ACC', 5, 'Accuracy +5' }, { 'RACC', 5, 'Ranged Accuracy +5' }, { 'MACC', 5, 'Magic Accuracy +5' } } },
+    { 45, 75,  { { 'ATT', 10, 'Attack +10' }, { 'RATT', 10, 'Ranged Attack +10' }, { 'MATT', 5, 'Magic Attack +5' } } },
+    { 60, 100, { { 'EXP_BONUS', 15, 'Experience +15%' } } },
+}
+table.sort(S.MILESTONES, function(a, b) return a[1] < b[1] end)
+
+-- The settings file is never overwritten, so a file from before 0.4.0 (no BONUS_SET) still has the old bonuses. Those that
+-- are exactly the old defaults get the new ones; anything its owner changed stays. { old, new }, the same as in the file.
+local UPGRADES = {
+    WAR = { { { 'STR', 'STR +%d', { 1, 2, 3, 4, 6 } } }, { { 'STR', 'STR +%d', { 2, 4, 6, 8, 10 } } } },
+    WHM = { { { 'CURE_POTENCY', 'Cure potency +%d%%', { 2, 4, 6, 8, 10 } } },
+        { { 'CURE_POTENCY', 'Cure potency +%d%%', { 2, 4, 6, 8, 10 } }, { 'HPHEAL', 'HP while resting +%d', { 2, 4, 6, 8, 10 } } } },
+    BLM = { { { 'MATT', 'Magic Attack +%d', { 1, 2, 4, 6, 8 } } }, { { 'MATT', 'Magic Attack +%d', { 2, 4, 6, 8, 10 } } } },
+    PLD = { { { 'DEF', 'Defense +%d', { 5, 10, 15, 20, 30 } } }, { { 'DEF', 'Defense +%d', { 10, 20, 30, 40, 60 } } } },
+    BST = { { { 'VIT', 'VIT +%d', { 1, 2, 3, 4, 6 } } },
+        { { 'VIT', 'VIT +%d', { 2, 4, 6, 8, 10 } }, { 'HP', 'Max HP +%d', { 10, 20, 30, 40, 50 } } } },
+    BRD = { { { 'MEVA', 'Magic Evasion +%d', { 3, 6, 9, 12, 15 } } }, { { 'MEVA', 'Magic Evasion +%d', { 5, 10, 15, 20, 25 } } } },
+    RNG = { { { 'RACC', 'Ranged Accuracy +%d', { 3, 6, 9, 12, 15 } } },
+        { { 'RACC', 'Ranged Accuracy +%d', { 3, 6, 9, 12, 15 } }, { 'CRITHITRATE', 'Critical hit rate +%d%%', { 1, 1, 1, 2, 2 } } } },
+    NIN = { { { 'SUBTLE_BLOW', 'Subtle Blow +%d', { 2, 4, 6, 8, 10 } } },
+        { { 'SUBTLE_BLOW', 'Subtle Blow +%d', { 2, 4, 6, 8, 10 } }, { 'DEX', 'DEX +%d', { 1, 2, 3, 4, 6 } } } },
+    BLU = { { { 'INT', 'INT +%d', { 1, 2, 3, 4, 6 } }, { 'MND', 'MND +%d', { 1, 2, 3, 4, 6 } } },
+        { { 'INT', 'INT +%d', { 2, 3, 4, 6, 8 } }, { 'MND', 'MND +%d', { 2, 3, 4, 6, 8 } } } },
+}
+local CAP_UPGRADES = { SMN = { { 'CONSERVE_MP', 5, 'Conserve MP +5' }, { 'CONSERVE_MP', 15, 'Conserve MP +15' } } }
+
+local function same(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' then
+        return a == b
+    end
+
+    for k, v in pairs(a) do
+        if not same(v, b[k]) then
+            return false
+        end
+    end
+
+    for k in pairs(b) do
+        if a[k] == nil then
+            return false
+        end
+    end
+
+    return true
+end
+
+if S.BONUS_SET == nil then
+    for name, u in pairs(UPGRADES) do
+        if same(S.BONUSES[name], u[1]) then
+            S.BONUSES[name] = u[2]
+        end
+    end
+
+    for name, u in pairs(CAP_UPGRADES) do
+        if same(S.CAPSTONES[name], u[1]) then
+            S.CAPSTONES[name] = u[2]
+        end
+    end
+end
+
+-- (perks and the rival, for a settings file from before 0.4.0: the same as in the file)
+S.PERK_RESET = S.PERK_RESET or 200
+S.PERKS = S.PERKS or {
+    WAR = { { 'Berserker',     'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+            { 'Ironhide',      'DMGPHYS',                { -200, -400, -600 },   'Physical damage taken -%d%%', { 2, 4, 6 } },
+            { 'Warpath',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+    MNK = { { 'Stone Fists',   'KICK_ATTACK_RATE',       { 4, 8, 12 },           'Kick Attacks +%d%%' },
+            { 'Riposte',       'COUNTER',                { 3, 6, 9 },            'Counter +%d%%' },
+            { 'Second Wind',   'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' } },
+    WHM = { { 'Grace',         'CURE_POTENCY',           { 4, 8, 12 },           'Cure potency +%d%%' },
+            { 'Quick Prayer',  'CURE_CAST_TIME',         { 5, 10, 15 },          'Cures cast %d%% faster' },
+            { 'Wellspring',    'KILL_MP',                { 3, 5, 8 },            'Kills give back %d%% MP' } },
+    BLM = { { 'Hexfire',       'MATT',                   { 4, 8, 12 },           'Magic Attack +%d' },
+            { 'Swift Runes',   'FASTCAST',               { 4, 7, 10 },           'Fast Cast +%d%%' },
+            { 'Soul Siphon',   'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+    RDM = { { 'Duelist',       'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+            { 'Piercing Mind', 'MACC',                   { 4, 8, 12 },           'Magic Accuracy +%d' },
+            { 'Lingering',     'ENH_MAGIC_DURATION',     { 10, 20, 30 },         'Enhancing magic lasts %d%% longer' } },
+    THF = { { 'Cutthroat',     'CRIT_DMG_INCREASE',      { 4, 8, 12 },           'Critical hit damage +%d%%' },
+            { 'Shadowstep',    'EVA',                    { 6, 12, 18 },          'Evasion +%d' },
+            { 'Flurry',        'TRIPLE_ATTACK',          { 1, 2, 3 },            'Triple Attack +%d%%' } },
+    PLD = { { 'Bulwark',       'SHIELDBLOCKRATE',        { 4, 8, 12 },           'Shield block rate +%d%%' },
+            { 'Vow',           'ENMITY',                 { 5, 10, 15 },          'Enmity +%d' },
+            { 'Last Stand',    'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+    DRK = { { 'Reaper',        'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' },
+            { 'Executioner',   'ALL_WSDMG_ALL_HITS',     { 4, 7, 10 },           'Weapon skill damage +%d%%' },
+            { 'Bloodrush',     'LOW:HASTE_ABILITY',      { 500, 1000, 1500 },    'Under half HP: Haste +%d%%', { 5, 10, 15 } } },
+    BST = { { 'Feral',         'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+            { 'Alpha',         'CHARM_CHANCE',           { 5, 10, 15 },          'Charm chance +%d%%' },
+            { 'Thick Hide',    'DMGPHYS',                { -200, -400, -600 },   'Physical damage taken -%d%%', { 2, 4, 6 } } },
+    BRD = { { 'Encore',        'SONG_DURATION_BONUS',    { 10, 20, 30 },         'Songs last %d%% longer' },
+            { 'Allegro',       'SONG_SPELLCASTING_TIME', { 5, 10, 15 },          'Songs cast %d%% faster' },
+            { 'Showstopper',   'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+    RNG = { { 'Quickdraw',     'SNAPSHOT',               { 4, 7, 10 },           'Snapshot +%d%%' },
+            { 'Double Tap',    'RAPID_SHOT',             { 5, 10, 15 },          'Rapid Shot +%d%%' },
+            { 'Scavenger',     'RECYCLE',                { 10, 20, 30 },         'Recycle +%d%%' } },
+    SAM = { { 'Deathblow',     'ALL_WSDMG_ALL_HITS',     { 3, 6, 9 },            'Weapon skill damage +%d%%' },
+            { 'Persistence',   'ZANSHIN',                { 5, 10, 15 },          'Zanshin +%d%%' },
+            { 'Momentum',      'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+    NIN = { { 'Twin Fangs',    'DUAL_WIELD',             { 2, 4, 6 },            'Dual Wield +%d%%' },
+            { 'Elementalist',  'NIN_NUKE_BONUS_GEAR',    { 5, 10, 15 },          'Ninjutsu Magic Attack +%d' },
+            { 'Vanish',        'LOW:EVA',                { 10, 20, 30 },         'Under half HP: Evasion +%d' } },
+    DRG = { { 'High Flyer',    'JUMP_ATT_BONUS',         { 6, 12, 18 },          'Jump attack +%d%%' },
+            { 'Impale',        'ALL_WSDMG_ALL_HITS',     { 3, 6, 9 },            'Weapon skill damage +%d%%' },
+            { 'Dragon Heart',  'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' } },
+    SMN = { { 'Pactbound',     'BP_DELAY',               { 2, 4, 6 },            'Blood Pacts ready %d seconds sooner' },
+            { 'Kinship',       'PERPETUATION_REDUCTION', { 1, 2, 3 },            'Avatar upkeep -%d MP' },
+            { 'Mana Font',     'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+    BLU = { { 'Azure Might',   'MATT',                   { 4, 7, 10 },           'Magic Attack +%d' },
+            { 'Savagery',      'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+            { 'Devour',        'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+    COR = { { 'High Roller',   'QUICK_DRAW_DMG_PERCENT', { 5, 10, 15 },          'Quick Draw damage +%d%%' },
+            { 'Fast Hands',    'SNAPSHOT',               { 4, 7, 10 },           'Snapshot +%d%%' },
+            { 'Jackpot',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+    PUP = { { 'Tuned Up',      'AUTO_MELEE_SKILL',       { 5, 10, 15 },          'Automaton melee skill +%d' },
+            { 'Marksman',      'AUTO_RANGED_SKILL',      { 5, 10, 15 },          'Automaton ranged skill +%d' },
+            { 'Failsafe',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+}
+
+S.RIVAL = S.RIVAL or {
+    ON     = true,
+    LEVELS = { { 20, 35 }, { 50, 65 } },
+    CHANCE = 6,
+    WARN   = 15,
+    ABOVE  = 1,
+    HP     = 2.5,
+    HP_EACH = 1.0,
+    DAMAGE = 110,
+    GROWS  = { HP = 10, DAMAGE = 5, MOST = 3 },
+    BACK   = 30,
+    STAYS  = 10,
+    MARKS  = { 75, 125 },
+    REVENGE = 25,
+    EXP    = 5,
+}
+
 if S.TITLE == nil then S.TITLE = true end
 if S.ANNOUNCE == nil then S.ANNOUNCE = true end
 local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.3.2'
+X.VERSION = '0.4.0'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -73,7 +214,9 @@ local PLAYER_NEEDS = { 'getCharVar', 'setCharVar', 'getMainJob', 'getJobLevel', 
     'setLocalVar', 'printToPlayer', 'customMenu', 'timer', 'updateHealth', 'getName', 'isEngaged', 'hasStatusEffect' }
 local PLAYER_NICE = { delExp = 'the exp left over is not cleared', printToArea = 'the server-wide message is shown to you only',
     addTitle = 'no title', setTitle = 'the title is not put on', getPlaytime = 'runs are timed by the clock, not play time',
-    addStatusEffect = 'no auto-Reraise', recalculateStats = '' }
+    addStatusEffect = 'no auto-Reraise', recalculateStats = '',
+    checkKillCredit = 'every kill counts for perks and the rival', addHP = 'no HP perks', addMP = 'no MP perks',
+    addTP = 'no TP perks', getHPP = 'no low HP perks', getZone = 'no rival', getXPos = 'no rival' }
 
 local function has(obj, key)
     local ok, v = pcall(function() return obj[key] end)
@@ -124,6 +267,9 @@ X.checkServer = function()
         ['npcUtil.completeQuest'] = 'quest exp gives the full rate during a run',
         ['npcUtil.completeMission'] = 'mission exp gives the full rate during a run',
         ['npcUtil.giveReward'] = 'reward exp gives the full rate during a run',
+        ['GetMobByID'] = 'no rival',
+        ['DespawnMob'] = 'no rival',
+        ['xi.mobMod'] = 'no rival',
         ['GetZone'] = 'Emeritus can\'t be placed (use the commands)',
         ['xi.title'] = 'no titles',
         ['xi.settings.map.EXP_RATE'] = 'the run rate is worked out from 1x',
@@ -207,10 +353,17 @@ X.rank = function(player, job)
     return name and math.max(0, math.min(MAX_RANK, tonumber(player:getCharVar('PRESTIGE_' .. name)) or 0)) or 0
 end
 
+-- the run after the job's rank has already reached the level (a level lost to a death later doesn't start it again)
+X.finished = function(player, job)
+    local name, rank = JOBS[job], X.rank(player, job)
+    return rank > 0 and (player:getCharVar('PRESTIGE_' .. name .. '_DONE') == rank
+        or player:getCharVar('PRESTIGE_' .. name .. '_T' .. rank) > 0)   -- (finished before _DONE was kept)
+end
+
 -- leveling a prestiged job back up now
 X.running = function(player)
     local job = player:getMainJob()
-    return X.rank(player, job) > 0 and player:getJobLevel(job) < NEED
+    return X.rank(player, job) > 0 and player:getJobLevel(job) < NEED and not X.finished(player, job)
 end
 
 local function jobsReady(player)
@@ -274,6 +427,11 @@ end
 local function startRun(player, job, rank)
     local name = JOBS[job]
     player:setCharVar(var(name, 'ON' .. rank), os.time())
+    player:setCharVar(var(name, 'T' .. rank), 0)
+    player:setCharVar(var(name, 'DONE'), 0)
+    player:setCharVar(var(name, 'MS'), 0)
+    player:setCharVar(var(name, 'RVW'), 0)
+    player:setCharVar(var(name, 'RVAT'), 0)
     player:setCharVar(var(name, 'RUN'), playClock(player) + 1)
 end
 
@@ -296,6 +454,76 @@ local function finishRun(player, job, rank)
     end
 
     return took, best
+end
+
+-----------------------------------
+-- milestones: rewards on the way back up
+-----------------------------------
+-- the highest milestone level reached in this run. Kept as rank * 1000 + level, so an older run's never counts.
+X.milestone = function(player, job)
+    local kept, rank = player:getCharVar(var(JOBS[job], 'MS')), X.rank(player, job)
+    return rank > 0 and math.floor(kept / 1000) == rank and kept % 1000 or 0
+end
+
+local function boostText(stone)
+    local out = {}
+    for i, b in ipairs(stone[3] or {}) do
+        out[i] = b[3]
+    end
+
+    return table.concat(out, ', ')
+end
+
+-- what a milestone gives, in words
+X.milestoneText = function(stone)
+    local parts = {}
+    if (tonumber(stone[2]) or 0) > 0 and X.hasMarks() then
+        parts[1] = string.format('%d Battle Marks', stone[2])
+    end
+
+    local boosts = boostText(stone)
+    if boosts ~= '' then
+        parts[#parts + 1] = boosts .. ' for this run'
+    end
+
+    return table.concat(parts, ' and ')
+end
+
+-- the next one of the main job's run, or nil
+X.nextMilestone = function(player)
+    local at = X.milestone(player, player:getMainJob())
+    for _, stone in ipairs(S.MILESTONES) do
+        if stone[1] > at and stone[1] < NEED then
+            return stone
+        end
+    end
+end
+
+-- pays every milestone the main job has passed and not been paid for (several at once after a big kill, or on a run
+-- that began before milestones did)
+X.payMilestones = function(player)
+    local job = player:getMainJob()
+    local name, rank = JOBS[job], X.rank(player, job)
+    if not name or rank == 0 or X.finished(player, job) then
+        return 0
+    end
+
+    local level, at, paid = player:getJobLevel(job), X.milestone(player, job), 0
+    for _, stone in ipairs(S.MILESTONES) do
+        if stone[1] > at and stone[1] <= level and stone[1] < NEED then
+            -- (noted first: an error can cost a reward, never pay it twice)
+            player:setCharVar(var(name, 'MS'), rank * 1000 + stone[1])
+            local marks = tonumber(stone[2]) or 0
+            if marks > 0 and X.hasMarks() then
+                player:setCharVar(MARKS_VAR, player:getCharVar(MARKS_VAR) + marks)
+            end
+
+            tell(player, string.format('%s level %d on your Prestige %d run: %s.', name, stone[1], rank, X.milestoneText(stone)))
+            paid = paid + 1
+        end
+    end
+
+    return paid
 end
 
 -- what the main job's next rank still needs, in a sentence; nil when it is ready or done
@@ -343,7 +571,61 @@ X.nextHint = function(player)
     return string.format('Prestige %d of %s needs %s.', rank + 1, name, table.concat(parts, '; and '))
 end
 
--- { [mod id] = amount }: every job's bonus at its rank, and the capstones of the jobs at Prestige 5
+-----------------------------------
+-- perks: a point for each rank, only for the job that earned it
+-----------------------------------
+-- the points in each of the job's three perks (kept as three digits). More than its rank gives (a GM lowered it): none.
+X.perks = function(player, job)
+    local name = JOBS[job]
+    if not name or not S.PERKS[name] then
+        return { 0, 0, 0 }, 0
+    end
+
+    local kept, rank = player:getCharVar(var(name, 'PERKS')), X.rank(player, job)
+    local got = { math.floor(kept / 100) % 10, math.floor(kept / 10) % 10, kept % 10 }
+    if got[1] + got[2] + got[3] > rank then
+        return { 0, 0, 0 }, rank
+    end
+
+    return got, rank - got[1] - got[2] - got[3]
+end
+
+local PERK_MOST = 3
+local function perkText(perk, points)
+    points = math.max(1, math.min(PERK_MOST, points))
+    return string.format(perk[4], (perk[5] or perk[3])[points])
+end
+
+-- fn(stat or KILL_ word, amount, low HP only) for every perk of the main job that has points
+local function eachPerk(player, fn)
+    local job = player:getMainJob()
+    local list = S.PERKS[JOBS[job]]
+    if not list or X.rank(player, job) == 0 then
+        return
+    end
+
+    local got = X.perks(player, job)
+    for i, perk in ipairs(list) do
+        if got[i] and got[i] > 0 then
+            local stat = perk[2]:match('^LOW:(.+)$')
+            fn(stat or perk[2], perk[3][math.min(PERK_MOST, got[i])] or 0, stat ~= nil)
+        end
+    end
+end
+
+local function lowHealth(player)
+    local ok, hpp = pcall(function() return player:getHPP() end)
+    return ok and tonumber(hpp) and hpp > 0 and hpp < 50
+end
+
+-- the rival's defeats in this run (kept as rank * 10 + wins)
+X.rivalWins = function(player, job)
+    local kept, rank = player:getCharVar(var(JOBS[job], 'RVW')), X.rank(player, job)
+    return rank > 0 and math.floor(kept / 10) == rank and kept % 10 or 0
+end
+
+-- { [mod id] = amount }: every job's bonus at its rank, the capstones of the jobs at Prestige 5, and the boosts of the run
+-- the main job is on
 X.bonuses = function(player)
     local out = {}
     for job, name in ipairs(JOBS) do
@@ -361,6 +643,35 @@ X.bonuses = function(player)
             out[xi.mod[cap[1]]] = (out[xi.mod[cap[1]]] or 0) + (tonumber(cap[2]) or 0)
         end
     end
+
+    if X.running(player) then
+        local at = X.milestone(player, player:getMainJob())
+        for _, stone in ipairs(S.MILESTONES) do
+            for _, b in ipairs(stone[1] <= at and stone[3] or {}) do
+                local id = xi.mod[b[1]]
+                if id then
+                    out[id] = (out[id] or 0) + (tonumber(b[2]) or 0)
+                end
+            end
+        end
+
+        local wins, id = X.rivalWins(player, player:getMainJob()), xi.mod.EXP_BONUS
+        if wins > 0 and id then
+            out[id] = (out[id] or 0) + wins * (tonumber(S.RIVAL.EXP) or 0)
+        end
+    end
+
+    local low
+    eachPerk(player, function(stat, amount, lowOnly)
+        if lowOnly and low == nil then
+            low = lowHealth(player)
+        end
+
+        local id = xi.mod[stat]
+        if id and (not lowOnly or low) then
+            out[id] = (out[id] or 0) + amount
+        end
+    end)
 
     return out
 end
@@ -380,7 +691,7 @@ end
 local allMods = {}
 local function note(list)
     for _, b in ipairs(list) do
-        if b[1] == 'RERAISE' then
+        if b[1] == 'RERAISE' or b[1]:find('^KILL_') then
             -- (not a stat)
         elseif xi.mod[b[1]] then
             allMods[xi.mod[b[1]]] = true
@@ -396,6 +707,17 @@ end
 
 for _, cap in pairs(S.CAPSTONES) do
     note({ cap })
+end
+
+for _, stone in ipairs(S.MILESTONES) do
+    note(stone[3] or {})
+end
+
+note({ { 'EXP_BONUS' } })
+for _, perks in pairs(S.PERKS) do
+    for _, perk in ipairs(perks) do
+        note({ { (perk[2]:gsub('^LOW:', '')) } })
+    end
 end
 
 -- What was put on is noted on the entity itself, so it is put on once and only a difference is added later. A new entity
@@ -439,12 +761,53 @@ X.refresh = function(entity)
     return changed
 end
 
--- every minute while you are in an area: the Reraise capstone put back after it was used
-local function keepUp(player)
+-- every minute while you are in an area: the Reraise capstone put back after it was used, and a run's boosts put on or
+-- taken off if you changed jobs without leaving. Once per body (a zone line makes a new one).
+local function keepUp(player, again)
+    if not again and player:getLocalVar('PRESTIGE_KEEP') ~= 0 or isBot(player) then
+        return
+    end
+
+    player:setLocalVar('PRESTIGE_KEEP', 1)
     player:timer(60000, function(p)
         pcall(X.refresh, p)
-        keepUp(p)
+        pcall(watchHealth, p)
+        keepUp(p, true)
     end)
+end
+
+-----------------------------------
+-- low HP perks: your HP is looked at every 3 seconds, only while the main job has one
+-----------------------------------
+local function watchHealth(player, again)
+    if not again and player:getLocalVar('PRESTIGE_LOW') ~= 0 then
+        return
+    end
+
+    local has = false
+    eachPerk(player, function(_, _, lowOnly) has = has or lowOnly end)
+    if not has then
+        player:setLocalVar('PRESTIGE_LOW', 0)
+        return
+    end
+
+    player:setLocalVar('PRESTIGE_LOW', 1)
+    player:timer(3000, function(p)
+        pcall(function()
+            local now = lowHealth(p) and 2 or 1
+            if p:getLocalVar('PRESTIGE_WASLOW') ~= now then
+                p:setLocalVar('PRESTIGE_WASLOW', now)
+                X.refresh(p)
+            end
+        end)
+        watchHealth(p, true)
+    end)
+end
+
+-- every way a perk can start or stop: a choice, a login, another job
+local function perksChanged(player)
+    X.refresh(player)
+    watchHealth(player)
 end
 
 -----------------------------------
@@ -568,6 +931,21 @@ X.preview = function(player)
 
     lines[#lines + 1] = string.format('Then %s levels back to %d at %sx experience (your other jobs keep the normal rate).',
         name, NEED, tostring(X.runRate(to)))
+    local levels = {}
+    for _, stone in ipairs(S.MILESTONES) do
+        if stone[1] < NEED then
+            levels[#levels + 1] = tostring(stone[1])
+        end
+    end
+
+    if #levels > 0 then
+        lines[#lines + 1] = string.format('Rewards on the way back up, at level %s.', table.concat(levels, ', '))
+    end
+
+    if S.PERKS[name] then
+        table.insert(lines, #lines, string.format('A perk point for %s: %s, %s or %s.', name, S.PERKS[name][1][1], S.PERKS[name][2][1], S.PERKS[name][3][1]))
+    end
+
     return lines
 end
 
@@ -654,9 +1032,12 @@ X.start = function(player, job, rank)
     end
 
     pcall(reward, player, job, rank + 1)
-    if rank + 1 == MAX_RANK and S.CAPSTONES[name] and S.CAPSTONES[name][1] == 'RERAISE' then
-        keepUp(player)
+    keepUp(player)
+    local _, free = X.perks(player, job)
+    if free > 0 then
+        tell(player, string.format('%s has %d perk point%s to spend: !prestige perks', name, free, free == 1 and '' or 's'))
     end
+
     local stars = X.stars(player)
     if stars > starsBefore then
         tell(player, string.format('A new star by your name: %d of %d!', stars, #S.STARS))
@@ -678,11 +1059,21 @@ X.levelUp = function(player)
 
     local job = player:getMainJob()
     local name, rank = JOBS[job], X.rank(player, job)
-    if not name or rank == 0 or player:getJobLevel(job) ~= NEED then
+    if not name or rank == 0 or X.finished(player, job) then
+        return false
+    end
+
+    if X.payMilestones(player) > 0 then
+        X.refresh(player)
+    end
+
+    if player:getJobLevel(job) ~= NEED then
         return false
     end
 
     local took, best = finishRun(player, job, rank)
+    player:setCharVar(var(name, 'DONE'), rank)
+    X.refresh(player)   -- (the run's boosts end)
     log(string.format('%s: %s run after Prestige %d is done%s', player:getName(), name, rank,
         took and ' in ' .. X.duration(took) or ''))
     if took then
@@ -705,6 +1096,478 @@ X.levelUp = function(player)
     end
 
     return true
+end
+
+-----------------------------------
+-- the rival: an adventurer of your own job, gone wrong, who comes for you during a run
+-----------------------------------
+-- { name, race, face, how it fights at half health }. The same one every time: it remembers you.
+--   rage: hits harder; quick: attacks faster; mend: heals itself. Each for a while, and it says so.
+local RIVALS = {
+    WAR = { 'Bralgor',   8, 3,  'rage' },  MNK = { 'Tessaro',  1, 9,  'quick' }, WHM = { 'Ilvane',    4, 6,  'mend' },
+    BLM = { 'Nixxit',    5, 11, 'mend' },  RDM = { 'Corvaine', 3, 2,  'mend' },  THF = { 'Zharri',    7, 8,  'quick' },
+    PLD = { 'Aldemar',   3, 10, 'mend' },  DRK = { 'Mordrake', 3, 5,  'rage' },  BST = { 'Garrun',    8, 12, 'rage' },
+    BRD = { 'Lysette',   2, 4,  'quick' }, RNG = { 'Vashti',   7, 13, 'quick' }, SAM = { 'Kurogane',  1, 14, 'rage' },
+    NIN = { 'Shirazu',   2, 15, 'quick' }, DRG = { 'Vireaux',  4, 1,  'rage' },  SMN = { 'Pippolo',   6, 7,  'mend' },
+    BLU = { 'Rashiid',   1, 6,  'rage' },  COR = { 'Jacquard', 1, 12, 'quick' }, PUP = { 'Mimikko',   6, 9,  'rage' },
+}
+local BODY = { group = 3738, zone = 86, skills = 2099 }   -- a plain fighter (mob_groups), with the Fomors' moves
+local MOVES = { 248, 249, 252 }                           -- Grim Halo, Netherspikes, Dancing Chains
+local PLAIN_LOOK = '0x01000504971028209730974097506C6100703E80'
+local FAR, LOOK_EVERY = 60, 3
+
+X.rivals = X.rivals or {}   -- [character id] = the fight going on: { id = mob id, ... }, or { coming = true }
+
+X.rivalName = function(job)
+    return RIVALS[JOBS[job]][1]
+end
+
+local function minutes(n)
+    return (tonumber(n) or 0) * 60
+end
+
+local function lossesOf(player, job)
+    return player:getCharVar(var(JOBS[job], 'RVL'))
+end
+
+-- the level at which the next visit of this run is due (picked once and kept: rank * 1000 + visit * 100 + level), or nil
+X.rivalDue = function(player)
+    local job = player:getMainJob()
+    local name, rank = JOBS[job], X.rank(player, job)
+    local visit = X.rivalWins(player, job) + 1
+    local window = S.RIVAL.LEVELS[visit]
+    if not window then
+        return nil
+    end
+
+    local key, kept = var(name, 'RVAT'), nil
+    kept = player:getCharVar(key)
+    local mark = rank * 1000 + visit * 100
+    if kept < mark or kept >= mark + 100 then
+        local level = player:getJobLevel(job)
+        -- (a run already past this visit's levels gets it now)
+        local lo, hi = math.max(window[1], math.min(level, window[2])), window[2]
+        kept = mark + math.random(lo, hi)
+        player:setCharVar(key, kept)
+    end
+
+    return kept - mark
+end
+
+-- everyone fighting on your side here: you, your party, your squad mates
+local function fighters(player)
+    local out = {}
+    local ok, party = pcall(function() return player:getPartyWithTrusts() end)
+    for _, member in ipairs(ok and type(party) == 'table' and party or { player }) do
+        local here = false
+        pcall(function()
+            here = member:isAlive() and member:getZoneID() == player:getZoneID() and member:checkDistance(player) < 50
+        end)
+        if here then
+            out[#out + 1] = member
+        end
+    end
+
+    return out
+end
+
+local function hasFlag(mask, flag)
+    return flag and flag > 0 and math.floor((tonumber(mask) or 0) / flag) % 2 == 1
+end
+
+-- a place it can come to: the open world and dungeons, never a town, a battlefield, an instance or Dynamis
+local function rivalGround(player)
+    local zone = player:getZone()
+    if not zone or player:getBattlefield() or player:getInstance() or player:isInDynamis() then
+        return nil
+    end
+
+    local mask, T = zone:getTypeMask(), xi.zoneType
+    if not T or hasFlag(mask, T.CITY) or hasFlag(mask, T.DYNAMIS) or hasFlag(mask, T.INSTANCED) then
+        return nil
+    end
+
+    return (hasFlag(mask, T.OUTDOORS) or hasFlag(mask, T.DUNGEON)) and zone or nil
+end
+
+-- open ground about 12 yalms from you that it can walk from; nil: none
+local function rivalSpot(zone, player)
+    local me = { x = player:getXPos(), y = player:getYPos(), z = player:getZPos() }
+    local turn = math.random() * 2 * math.pi
+    for _, far in ipairs({ 12, 8, 16, 5 }) do
+        for step = 0, 7 do
+            local a = turn + step * math.pi / 4
+            local ok, spot = pcall(function()
+                local p = zone:findClosestNavPoint({ x = me.x + far * math.cos(a), y = me.y, z = me.z + far * math.sin(a) })
+                if p and math.abs(p.y - me.y) < 3 and (p.x - me.x) ^ 2 + (p.z - me.z) ^ 2 > 9 and zone:canReach(p, me) then
+                    return p
+                end
+            end)
+            if ok and spot then
+                return spot
+            end
+        end
+    end
+end
+
+local function removeRival(fight)
+    local mob = GetMobByID(fight.id)
+    if mob and mob:getLocalVar('PRESTIGE_RIVAL') == fight.owner then
+        DespawnMob(fight.id)
+    end
+end
+
+-- not now: it tries again later (after: seconds)
+local function putOff(player, job, after)
+    player:setCharVar(var(JOBS[job], 'RVT'), os.time() + after)
+end
+
+local function rivalWon(player, fight)
+    local job = fight.job
+    local losses = lossesOf(player, job) + 1
+    player:setCharVar(var(JOBS[job], 'RVL'), losses)
+    player:setCharVar('PRESTIGE_RIVAL_LOST', player:getCharVar('PRESTIGE_RIVAL_LOST') + 1)
+    putOff(player, job, minutes(S.RIVAL.BACK))
+    tell(player, string.format('%s: "%s"', fight.name, losses == 1 and 'Is that all? I\'ll add your name to my list.'
+        or string.format('That\'s %d times now, %s. You make it easy.', losses, player:getName())))
+    tell(player, string.format('%s walks away, stronger for it. It will be back.', fight.name))
+    log(string.format('%s: beaten by the rival %s (%d in a row)', player:getName(), fight.name, losses))
+end
+
+local function rivalLost(player, fight)
+    local job, rank = fight.job, X.rank(player, fight.job)
+    if rank ~= fight.rank then
+        return
+    end
+
+    local name = JOBS[job]
+    local wins, losses = X.rivalWins(player, job) + 1, math.min(lossesOf(player, job), S.RIVAL.GROWS.MOST)
+    player:setCharVar(var(name, 'RVW'), rank * 10 + wins)
+    player:setCharVar(var(name, 'RVL'), 0)
+    player:setCharVar('PRESTIGE_RIVAL_WON', player:getCharVar('PRESTIGE_RIVAL_WON') + 1)
+    putOff(player, job, minutes(S.RIVAL.BACK))
+    tell(player, string.format('%s: "%s"', fight.name, S.RIVAL.LEVELS[wins + 1] and 'Enjoy it. We\'re not finished.' or 'Tch... until your next run, then.'))
+    local marks = X.hasMarks() and (tonumber(S.RIVAL.MARKS[wins] or S.RIVAL.MARKS[#S.RIVAL.MARKS]) or 0) + losses * S.RIVAL.REVENGE or 0
+    local parts = {}
+    if marks > 0 then
+        player:setCharVar(MARKS_VAR, player:getCharVar(MARKS_VAR) + marks)
+        parts[1] = string.format('%d Battle Marks', marks)
+    end
+
+    if X.running(player) and player:getMainJob() == job and S.RIVAL.EXP > 0 then
+        parts[#parts + 1] = string.format('Experience +%d%% for this run', S.RIVAL.EXP)
+    end
+
+    tell(player, string.format('You beat your rival%s!%s', losses > 0 and ' and got even' or '', #parts > 0 and ' ' .. table.concat(parts, ' and ') .. '.' or ''))
+    X.refresh(player)
+    log(string.format('%s: beat the rival %s (win %d of the run)', player:getName(), fight.name, wins))
+    if S.ANNOUNCE then
+        announce(player, string.format('%s has beaten the rival %s on %s!', player:getName(), fight.name, name))
+    end
+end
+
+-- at half health, once
+local TRICKS = {
+    rage = function(mob)
+        mob:addMod(xi.mod.ATTP, 25)
+        mob:timer(20000, function(b) b:delMod(xi.mod.ATTP, 25) end)
+        return 'flies into a rage and hits harder for 20 seconds!'
+    end,
+    quick = function(mob)
+        mob:addMod(xi.mod.HASTE_ABILITY, 2000)
+        mob:timer(20000, function(b) b:delMod(xi.mod.HASTE_ABILITY, 2000) end)
+        return 'moves like the wind: faster attacks for 20 seconds!'
+    end,
+    mend = function(mob)
+        mob:setHP(math.min(mob:getMaxHP(), mob:getHP() + math.floor(mob:getMaxHP() * 0.15)))
+        return 'mends its wounds!'
+    end,
+}
+
+-- Monsters only think while somebody is in their area, so a fight you left (a zone line, going home knocked out) is
+-- settled when you come in somewhere else, or at your next kill. true: there is no fight going on any more.
+X.settleRival = function(player)
+    local fight = X.rivals[player:getID()]
+    if not fight then
+        return true
+    elseif not fight.id then
+        -- (on its way: the zone line dropped its timer)
+        if fight.zone == player:getZoneID() and os.time() < fight.till then
+            return false
+        end
+
+        X.rivals[player:getID()] = nil
+        return true
+    end
+
+    local mob = GetMobByID(fight.id)
+    local there = mob and mob:getLocalVar('PRESTIGE_RIVAL') == fight.owner and mob:isAlive()
+    if there and fight.zone == player:getZoneID() then
+        return false
+    end
+
+    if not fight.over then
+        fight.over = true
+        if fight.down > 0 then
+            rivalWon(player, fight)
+        else
+            putOff(player, fight.job, minutes(S.RIVAL.BACK))
+            tell(player, string.format('%s has lost your track... for now.', fight.name))
+        end
+    end
+
+    if there then
+        removeRival(fight)
+    end
+
+    X.rivals[player:getID()] = nil
+    return true
+end
+
+-- one look at the fight; true: go on
+local function watchRival(mob, fight)
+    if fight.over or not mob:isAlive() then
+        return false
+    end
+
+    fight.time = fight.time + LOOK_EVERY
+    local player = GetPlayerByID(fight.owner)
+    local here = player and player:getZoneID() == mob:getZoneID()
+    if here and player:isAlive() then
+        fight.down = 0
+    elseif here or fight.down > 0 then
+        -- you are down: whoever is left has half a minute to finish it. Going home while down is losing too.
+        fight.down = fight.down + LOOK_EVERY
+        if fight.down < 30 and here then
+            return true
+        end
+
+        fight.over = true
+        if player then
+            rivalWon(player, fight)
+        end
+
+        removeRival(fight)
+        X.rivals[fight.owner] = nil
+        return false
+    end
+
+    if not here or player:checkDistance(mob) > FAR or fight.time > minutes(S.RIVAL.STAYS) then
+        fight.over = true
+        if player then
+            putOff(player, fight.job, minutes(S.RIVAL.BACK))
+            tell(player, string.format('%s has lost your track... for now.', fight.name))
+        end
+
+        removeRival(fight)
+        X.rivals[fight.owner] = nil
+        return false
+    end
+
+    if not fight.tricked and mob:getHPP() < 50 then
+        fight.tricked = true
+        tell(player, fight.name .. ' ' .. TRICKS[fight.style](mob))
+    end
+
+    return true
+end
+
+local function keepWatch(mob, fight)
+    mob:timer(LOOK_EVERY * 1000, function(b)
+        local ok, on = pcall(watchRival, b, fight)
+        if not ok then
+            log('rival: ' .. tostring(on))
+            fight.over = true
+            pcall(removeRival, fight)
+            X.rivals[fight.owner] = nil
+        elseif on then
+            keepWatch(b, fight)
+        end
+    end)
+end
+
+X.spawnRival = function(player)
+    local job = player:getMainJob()
+    local name = JOBS[job]
+    local who, zone = RIVALS[name], rivalGround(player)
+    local spot = zone and rivalSpot(zone, player)
+    if not spot then
+        return nil
+    end
+
+    local set, level = S.RIVAL, player:getMainLvl() + S.RIVAL.ABOVE
+    local look = PLAIN_LOOK
+    if xi.crowds and type(xi.crowds.makeLook) == 'function' then
+        local ok, l = pcall(xi.crowds.makeLook, who[2], who[3], name, math.min(75, math.max(10, math.ceil(level / 10) * 10)))
+        look = ok and l or look
+    end
+
+    local mob = zone:insertDynamicEntity({
+        objtype = xi.objType.MOB, name = 'PrestigeRival', packetName = who[1], look = look,
+        x = spot.x, y = spot.y, z = spot.z, rotation = 0,
+        allegiance = xi.allegiance and xi.allegiance.MOB or 0,
+        groupId = BODY.group, groupZoneId = BODY.zone, skillList = BODY.skills,
+        minLevel = level, maxLevel = level, releaseIdOnDisappear = true, specialSpawnAnimation = true,
+        onMobMobskillChoose = function() return MOVES[math.random(#MOVES)] end,
+    })
+    if not mob then
+        return nil
+    end
+
+    local fight = { id = mob:getID(), owner = player:getID(), job = job, rank = X.rank(player, job), name = who[1], style = who[4], time = 0, down = 0,
+        zone = player:getZoneID() }
+    X.rivals[fight.owner] = fight
+    local M = xi.mobMod
+    mob:setSpawn(spot.x, spot.y, spot.z, 0)
+    mob:spawn()
+    mob:setLocalVar('PRESTIGE_RIVAL', fight.owner)
+    mob:setAllegiance(xi.allegiance and xi.allegiance.MOB or 0)
+    mob:setMobMod(M.NO_DROPS, 1)
+    mob:setMobMod(M.GIL_MAX, -1)
+    mob:setMobMod(M.NO_DESPAWN, 1)
+    mob:setMobMod(M.NO_REST, 1)
+    mob:setMobMod(M.NO_LINK, 1)
+    mob:setMobMod(M.CHECK_AS_NM, 1)
+    mob:setMobMod(M.CLAIM_TYPE, xi.claimType and xi.claimType.NON_EXCLUSIVE or 1)
+
+    local grown = math.min(set.GROWS.MOST, lossesOf(player, job))
+    local times = (set.HP + math.max(0, #fighters(player) - 1) * set.HP_EACH) * (1 + grown * set.GROWS.HP / 100)
+    mob:setMobMod(M.BASE_DAMAGE_MULTIPLIER, math.floor(set.DAMAGE + grown * set.GROWS.DAMAGE))
+    mob:addMod(xi.mod.HP, math.min(32000, math.floor(mob:getMaxHP() * (times - 1))))
+    mob:updateHealth()
+    mob:setHP(mob:getMaxHP())
+    mob:addListener('DEATH', 'PRESTIGE_RIVAL_DEATH', function()
+        if fight.over then
+            return
+        end
+
+        fight.over = true
+        X.rivals[fight.owner] = nil
+        local ok, err = pcall(function()
+            local winner = GetPlayerByID(fight.owner)
+            if winner then
+                rivalLost(winner, fight)
+            end
+        end)
+        if not ok then
+            log('rival: ' .. tostring(err))
+        end
+    end)
+
+    local losses = lossesOf(player, job)
+    tell(player, string.format('%s: "%s"', who[1], losses > 0 and string.format('%s! Back for number %d?', player:getName(), losses + 1)
+        or player:getCharVar('PRESTIGE_RIVAL_WON') > 0 and string.format('%s. I\'ve been practicing.', player:getName())
+        or string.format('So you\'re the %s who started over. I never had to.', name)))
+    mob:timer(3000, function(b)
+        local target = GetPlayerByID(fight.owner)
+        if not fight.over and target and target:getZoneID() == b:getZoneID() then
+            b:updateEnmity(target)
+        end
+    end)
+    keepWatch(mob, fight)
+    log(string.format('%s: the rival %s (level %d, %d HP) is here', player:getName(), who[1], level, mob:getMaxHP()))
+    return mob, fight
+end
+
+-- it comes when your fight is over; after two minutes without a break it tries another day
+local function approach(player, job, tries)
+    local id = player:getID()
+    player:timer((tries == 0 and S.RIVAL.WARN or 5) * 1000, function(p)
+        local ok, err = pcall(function()
+            local gone = p:getMainJob() ~= job or not X.running(p) or not p:isAlive() or not rivalGround(p) or tries > 24
+            if not gone and p:isEngaged() then
+                approach(p, job, tries + 1)
+                return
+            end
+
+            X.rivals[id] = nil
+            if gone or not X.spawnRival(p) then
+                putOff(p, job, 300)
+            end
+        end)
+        if not ok then
+            X.rivals[id] = nil
+            log('rival: ' .. tostring(err))
+        end
+    end)
+end
+
+-- after a kill worth experience: is it due, and is this the one?
+X.maybeRival = function(player)
+    local job, id = player:getMainJob(), player:getID()
+    if S.RIVAL.ON == false or not X.running(player) then
+        return false
+    end
+
+    if not X.settleRival(player) then
+        return false
+    end
+
+    local due = X.rivalDue(player)
+    if not due or player:getJobLevel(job) < due or os.time() < player:getCharVar(var(JOBS[job], 'RVT')) or
+        not rivalGround(player) or math.random(math.max(1, S.RIVAL.CHANCE)) ~= 1
+    then
+        return false
+    end
+
+    -- (a zone line before it comes drops the timer: the note runs out by itself)
+    X.rivals[id] = { zone = player:getZoneID(), till = os.time() + S.RIVAL.WARN + 150 }
+    tell(player, string.format('You feel eyes on your back. %s is close: finish your fight and get ready!', X.rivalName(job)))
+    approach(player, job, 0)
+    return true
+end
+
+-- a kill you were part of
+X.onKill = function(mob, player)
+    if not mob or not player or not player:isPC() or isBot(player) or not player:isAlive() or
+        X.rank(player, player:getMainJob()) == 0 or mob:getLocalVar('PRESTIGE_RIVAL') ~= 0 or mob:getMaster() ~= nil
+    then
+        return
+    end
+
+    local ok, counts = pcall(function() return player:checkKillCredit(mob) end)
+    if ok and not counts then
+        return   -- (too far away, or worth no experience)
+    end
+
+    eachPerk(player, function(what, amount)
+        if what == 'KILL_HP' then
+            player:addHP(math.floor(player:getMaxHP() * amount / 100))
+        elseif what == 'KILL_MP' and player:getMaxMP() > 0 then
+            player:addMP(math.floor(player:getMaxMP() * amount / 100))
+        elseif what == 'KILL_TP' then
+            player:addTP(amount)
+        end
+    end)
+    X.maybeRival(player)
+end
+
+X.showRival = function(player)
+    local job = player:getMainJob()
+    if S.RIVAL.ON == false or not RIVALS[JOBS[job]] then
+        tell(player, 'There are no rivals here.')
+        return
+    end
+
+    tell(player, string.format('Your rival on %s is %s. All rivals: you won %d, they won %d.', JOBS[job], X.rivalName(job),
+        player:getCharVar('PRESTIGE_RIVAL_WON'), player:getCharVar('PRESTIGE_RIVAL_LOST')))
+    if not X.running(player) then
+        tell(player, 'It only hunts you while you level a prestiged job back up.')
+        return
+    end
+
+    local wins, losses = X.rivalWins(player, job), lossesOf(player, job)
+    if not S.RIVAL.LEVELS[wins + 1] then
+        tell(player, 'You beat it for good this run. It waits for your next one.')
+        return
+    end
+
+    local w = S.RIVAL.LEVELS[wins + 1]
+    tell(player, string.format('This run: beaten %d of %d times. It shows up next somewhere from level %d to %d, while you hunt.', wins, #S.RIVAL.LEVELS, w[1], w[2]))
+    if losses > 0 then
+        tell(player, string.format('It beat you %d time%s since your last win, and grew stronger. Beat it for %d more marks.', losses, losses == 1 and '' or 's',
+            math.min(losses, S.RIVAL.GROWS.MOST) * S.RIVAL.REVENGE))
+    end
 end
 
 -----------------------------------
@@ -799,6 +1662,21 @@ local function showStatus(player)
     if X.running(player) then
         tell(player, string.format('Leveling back up: %d of %d, at %sx experience.', player:getJobLevel(job), NEED,
             tostring(X.runRate(rank))))
+        local at, on = X.milestone(player, job), {}
+        for _, stone in ipairs(S.MILESTONES) do
+            if stone[1] <= at and boostText(stone) ~= '' then
+                on[#on + 1] = boostText(stone)
+            end
+        end
+
+        if #on > 0 then
+            tell(player, 'This run\'s boosts: ' .. table.concat(on, ', ') .. '.')
+        end
+
+        local stone = X.nextMilestone(player)
+        if stone then
+            tell(player, string.format('Next reward at level %d: %s.', stone[1], X.milestoneText(stone)))
+        end
     else
         tell(player, X.refusal(player) or string.format('%s is ready for Prestige %d. See %s in Upper Jeuno.', name, rank + 1, S.NPC.name))
     end
@@ -825,6 +1703,111 @@ local function menu(player, title, options)
     player:customMenu({ title = title, options = out })
 end
 
+-- the perks of the main job: what each gives, a point put in after one question, all of them taken back for marks
+local perkMenu
+local function resetPrice(player)
+    return X.hasMarks() and math.max(0, tonumber(S.PERK_RESET) or 0) or 0
+end
+
+-- true when the point was put in
+X.choosePerk = function(player, job, i)
+    local name = JOBS[job]
+    local list = S.PERKS[name]
+    if player:getMainJob() ~= job or not list or not list[i] then
+        tell(player, 'Your job changed, so nothing was done.')
+        return false
+    end
+
+    local got, free = X.perks(player, job)
+    if free < 1 then
+        tell(player, string.format('%s has no perk points left. Each rank gives one.', name))
+        return false
+    elseif got[i] >= PERK_MOST then
+        tell(player, list[i][1] .. ' is already full.')
+        return false
+    end
+
+    got[i] = got[i] + 1
+    player:setCharVar(var(name, 'PERKS'), got[1] * 100 + got[2] * 10 + got[3])
+    perksChanged(player)
+    tell(player, string.format('%s %d of %d: %s, while you are on %s.', list[i][1], got[i], PERK_MOST, perkText(list[i], got[i]), name))
+    return true
+end
+
+X.resetPerks = function(player, job)
+    local name, price = JOBS[job], resetPrice(player)
+    if player:getMainJob() ~= job or player:getCharVar(var(name, 'PERKS')) == 0 then
+        tell(player, 'There is nothing to take back.')
+        return false
+    elseif player:getCharVar(MARKS_VAR) < price and price > 0 then
+        tell(player, string.format('That costs %d Battle Marks. You have %d.', price, player:getCharVar(MARKS_VAR)))
+        return false
+    end
+
+    if price > 0 then
+        player:setCharVar(MARKS_VAR, player:getCharVar(MARKS_VAR) - price)
+    end
+
+    player:setCharVar(var(name, 'PERKS'), 0)
+    perksChanged(player)
+    tell(player, string.format('Your %s perk points are back%s.', name, price > 0 and string.format(' for %d Battle Marks', price) or ''))
+    return true
+end
+
+perkMenu = function(player)
+    local job = player:getMainJob()
+    local name = JOBS[job]
+    local list = S.PERKS[name]
+    if not list then
+        tell(player, 'That job has no perks here.')
+        return
+    elseif X.rank(player, job) == 0 then
+        tell(player, string.format('%s gets its first perk point at Prestige 1.', name))
+        for _, perk in ipairs(list) do
+            tell(player, string.format('%s: %s / %s / %s', perk[1], perkText(perk, 1), perkText(perk, 2), perkText(perk, 3)))
+        end
+
+        return
+    end
+
+    local got, free = X.perks(player, job)
+    local options = {}
+    for i, perk in ipairs(list) do
+        local now = got[i] > 0 and 'now ' .. perkText(perk, got[i]) or 'not yet'
+        tell(player, string.format('%s %d/%d: %s%s', perk[1], got[i], PERK_MOST, now,
+            got[i] < PERK_MOST and '; next ' .. perkText(perk, got[i] + 1) or ''))
+        options[i] = { string.format('%s %d/%d', perk[1], got[i], PERK_MOST), function(p)
+            if free < 1 or got[i] >= PERK_MOST then
+                X.choosePerk(p, job, i)   -- (says why not)
+                return
+            end
+
+            menu(p, string.format('Put a point in %s?', perk[1]), {
+                { 'Yes', function(q)
+                    if X.choosePerk(q, job, i) and select(2, X.perks(q, job)) > 0 then
+                        perkMenu(q)
+                    end
+                end },
+                { 'No', perkMenu },
+            })
+        end }
+    end
+
+    if got[1] + got[2] + got[3] > 0 then
+        local price = resetPrice(player)
+        options[#options + 1] = { price > 0 and string.format('Take all back (%d marks)', price) or 'Take all back', function(p)
+            menu(p, 'Take every point back?', { { 'No' }, { 'Yes', function(q)
+                if X.resetPerks(q, job) then
+                    perkMenu(q)
+                end
+            end } })
+        end }
+    end
+
+    options[#options + 1] = { 'Close' }
+    menu(player, string.format('%s perks (%d to spend)', name, free), options)
+end
+
 local function progress(player)
     showStatus(player)
     if player:getLocalVar('PRESTIGE_MG') ~= 0 then
@@ -833,7 +1816,8 @@ local function progress(player)
     end
 end
 
-local function npcMenu(player)
+local npcMenu
+npcMenu = function(player)
     local job = player:getMainJob()
     local name, rank = JOBS[job] or '?', X.rank(player, job)
     menu(player, string.format('Prestige (%s P%d)', name, rank), {
@@ -861,10 +1845,17 @@ local function npcMenu(player)
                 end },
             })
         end },
+        { 'My perks', perkMenu },
+        { 'My rival', X.showRival },
         { 'My progress', progress },
-        { 'My bonuses', showBonuses },
-        { 'My history', showHistory },
-        { 'What each job gives', showRewards },
+        { 'More...', function(p)
+            menu(p, 'Prestige', {
+                { 'My bonuses', showBonuses },
+                { 'My history', showHistory },
+                { 'What each job gives', showRewards },
+                { 'Back', npcMenu },
+            })
+        end },
     })
 end
 
@@ -878,6 +1869,10 @@ xi.module.registerCommand('prestige', {
             showBonuses(player)
         elseif what == 'rewards' then
             showRewards(player)
+        elseif what == 'perks' or what == 'perk' then
+            perkMenu(player)
+        elseif what == 'rival' then
+            X.showRival(player)
         elseif what == 'history' then
             showHistory(player)
         elseif what == 'check' then
@@ -896,6 +1891,7 @@ xi.module.registerCommand('prestige', {
         else
             showStatus(player)
             tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
+            tell(player, '!prestige perks: spend your perk points.   !prestige rival: who is after you, and the score.')
         end
     end,
 })
@@ -1020,16 +2016,41 @@ m:addOverride('xi.player.onPlayerLevelUp', function(player)
     end
 end)
 
+-- a kill, once for each player who was part of it: the perks that give something back, and maybe the rival
+m:addOverride('xi.mob.onMobDeathEx', function(mob, player, isKiller, isWeaponSkillKill)
+    local result = super(mob, player, isKiller, isWeaponSkillKill)
+    local ok, err = pcall(X.onKill, mob, player)
+    if not ok then
+        log('kill: ' .. tostring(err))
+    end
+
+    return result
+end)
+
 m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
     local result = super(player, firstLogin, zoning)
     pcall(X.checkPlayer, player)
     player:timer(1, function(p)
-        local ok, err = pcall(X.refresh, p)
+        local ok, err = pcall(function()
+            if p:getObjType() == xi.objType.PC and not isBot(p) then
+                X.payMilestones(p)
+            end
+
+            X.refresh(p)
+            if p:getObjType() == xi.objType.PC and not isBot(p) then
+                watchHealth(p)
+                X.settleRival(p)
+                local _, free = X.perks(p, p:getMainJob())
+                if free > 0 and not zoning then
+                    tell(p, string.format('%s has %d perk point%s to spend: !prestige perks', JOBS[p:getMainJob()], free, free == 1 and '' or 's'))
+                end
+            end
+        end)
         if not ok then
             log('bonuses: ' .. tostring(err))
         end
 
-        if ok and autoReraise(p) then
+        if ok and X.prestiged(p) > 0 then
             keepUp(p)
         end
     end)
@@ -1046,7 +2067,7 @@ local function placeNpc()
 
     local look = 2368
     if xi.crowds and type(xi.crowds.makeLook) == 'function' then
-        local ok, l = pcall(xi.crowds.makeLook, 1, 5, 'PLD', 3)
+        local ok, l = pcall(xi.crowds.makeLook, 1, 5, 'PLD', 75)
         look = ok and l or look
     end
 

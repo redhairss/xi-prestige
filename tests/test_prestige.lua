@@ -2,6 +2,7 @@
 -- server's own module_utils.lua (overrides), stat list, job list and exp formula.
 local SV = arg[1]; assert(SV, 'usage: test_prestige.lua <server folder>')
 local LUA = 'mod/files/prestige/lua/'
+math.randomseed(tonumber(arg[2]) or os.time())
 local n = 0; local function ok(c, what) n = n + 1; if not c then error('FAILED: ' .. what, 2) end end
 local LOG = {}; print = function(...) LOG[#LOG + 1] = table.concat({ ... }, ' ') end
 xi = { objType = { NPC = 0, PC = 1, TRUST = 2, MOB = 3 }, msg = { channel = { SYSTEM_3 = 1 }, area = { SYSTEM = 4 } }, title = { PARAGON_OF_DARK_KNIGHT_EXCELLENCE = 198, PARAGON_OF_WARRIOR_EXCELLENCE = 218 }, zone = { UPPER_JEUNO = 244 }, settings = { main = { BOOK_EXP_RATE = 20, EXP_RATE = 20 }, map = { EXP_RATE = 20 } },
@@ -37,8 +38,8 @@ local AREA = {}; function E:printToArea(t) AREA[#AREA + 1] = t end
 function E:getMaster() return self.master end  function E:getCursorTarget() return self.cursor end
 function E:printToPlayer(t) self.said[#self.said + 1] = t end
 local CLOCK = 100000; function E:getPlaytime() return CLOCK end
-function E:timer(ms, fn) TIMERS[#TIMERS + 1] = { self, fn } end
-function E:customMenu(t) self.menu = t; assert(#t.options <= 4); for _, o in ipairs(t.options) do assert(#o[1] <= 40, o[1]) end end
+local MINUTES = {}; function E:timer(ms, fn) if ms >= 60000 then if MINUTES then MINUTES[#MINUTES + 1] = { self, fn } end; return end; TIMERS[#TIMERS + 1] = { self, fn } end
+function E:customMenu(t) self.menu = t; assert(#t.options <= 5); for _, o in ipairs(t.options) do assert(#o[1] <= 40, o[1]) end end
 local function run() while #TIMERS > 0 do local t = table.remove(TIMERS, 1); t[2](t[1]) end end
 local function pick(p, label) for _, o in ipairs(p.menu.options) do if o[1]:find(label, 1, true) then p.menu = nil; o[2](p); run(); return end end error('no choice ' .. label) end
 local function heard(p, t) for _, s in ipairs(p.said) do if s:find(t, 1, true) then return true end end return false end
@@ -62,7 +63,7 @@ for _, o in ipairs(mod.overrides) do
     local parts = utils.splitStr(name); local t = _G; for i = 1, #parts - 1 do t = t[parts[i]] end
     applyOverride(t, parts[#parts], fn, name, 'prestige.lua'); applied = applied + 1
 end
-ok(applied == 4, 'four overrides'); xi.server.onServerStart()
+ok(applied == 5, 'five overrides'); xi.server.onServerStart()
 ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -96, 'the NPC stands in Upper Jeuno')
 for _, l in ipairs(LOG) do ok(not l:find('no stat', 1, true), l) end
 -- settings make sense: 18 jobs, five steps each, never going down
@@ -106,14 +107,14 @@ p.vars.PRESTIGE_THF, p.vars.PRESTIGE_COR = 5, 5; xi.prestige.refresh(p); xi.pres
 ok(p.mods[M.TREASURE_HUNTER] == 2 and p.mods[M.EXP_BONUS] == 10 and p.mods[M.EVA] == 15 and p.mods[M.CRITHITRATE] == 3 and p.mods[M.STORETP] == 5 and next(mate.mods) == nil, 'bonuses and capstones (THF, COR at 5)')
 cmds.setprestige.onTrigger(p, 'thf', 0); cmds.setprestige.onTrigger(p, 'cor', '0'); ok(p.mods[M.TREASURE_HUNTER] == 0 and p.mods[M.EVA] == 0 and p.mods[M.CRITHITRATE] == 0 and p.mods[M.STORETP] == 0, 'taken off again')
 -- a capstone below 0, and the Reraise one
-cmds.setprestige.onTrigger(p, 'pld', 5); ok(p.mods[M.DMGPHYS] == -500 and p.mods[M.DEF] == 30, 'PLD: -5% physical damage taken')
-cmds.setprestige.onTrigger(p, 'pld', 4); ok(p.mods[M.DMGPHYS] == 0 and p.mods[M.DEF] == 20, 'and off at 4'); cmds.setprestige.onTrigger(p, 'pld', 0)
+cmds.setprestige.onTrigger(p, 'pld', 5); ok(p.mods[M.DMGPHYS] == -500 and p.mods[M.DEF] == 60, 'PLD: -5% physical damage taken')
+cmds.setprestige.onTrigger(p, 'pld', 4); ok(p.mods[M.DMGPHYS] == 0 and p.mods[M.DEF] == 40, 'and off at 4'); cmds.setprestige.onTrigger(p, 'pld', 0)
 cmds.setprestige.onTrigger(p, 'pup', 5); ok(p.eff[113] and p.raised == 1, 'PUP 5: Reraise on'); xi.prestige.refresh(p); ok(p.raised == 1, 'not again while it is on')
 p.eff[113] = nil; xi.prestige.refresh(p); ok(p.eff[113] and p.raised == 2, 'back after it was used'); cmds.setprestige.onTrigger(p, 'pup', 0); p.eff[113] = nil
 -- what Mistglass gets: the whole list once, and the page
 p.said = {}; cmds.prestige.onTrigger(p, 'mgfull'); local j, c = 0, 0
 for _, t in ipairs(p.said) do if t:find('[MG:P]J|', 1, true) then j = j + 1 elseif t:find('[MG:P]C|', 1, true) then c = c + 1 end end
-ok(j == 20 and c == 18 and heard(p, '[MG:P]J|DRK|Attack +%d|5,10,15,20,25') and heard(p, '[MG:P]C|PUP|Auto-Reraise'), 'bonus lines')
+ok(j == 24 and c == 18 and heard(p, '[MG:P]J|DRK|Attack +%d|5,10,15,20,25') and heard(p, '[MG:P]C|PUP|Auto-Reraise'), 'bonus lines')
 p.said = {}; cmds.prestige.onTrigger(p, 'mg'); local rl = 0; for _, l in ipairs(p.said) do if l:find('[MG:P]R|', 1, true) then rl = rl + 1 end end; ok(rl == 1 and heard(p, '|1,3,5,8,12|75|1,3,6,10,18|8|') and heard(p, '|8,6,5,4,3|20'), 'one line, with the rates')
 -- a server without Battle Marks: none paid, and Mistglass told there are none
 xi.module.registry = {}; p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(heard(p, '|8|-1|'), 'no marks to show')
@@ -186,11 +187,115 @@ r.jobs[6], r.jobs[14] = 75, 75; CLOCK = 200000; ok(X.start(r, 8, 1), 'prestige 2
 xi.player.onPlayerLevelUp(r); ok(r.vars.PRESTIGE_DRK_BEST == 7200 and heard(r, 'took 2h 00m'), 'a new best')
 -- the rank but no level after the run doesn't count twice; a run from before records just says it's done
 xi.player.onPlayerLevelUp(r); ok(r.vars.PRESTIGE_DRK_T2 == 7200, 'once')
+-- dying at 75 and earning the level back: no slow experience, no second 'finished' message
+local heardBefore = #AREA; r.jobs[8] = 74; ok(not X.running(r), 'a finished run stays finished at 74'); r.jobs[8] = 75; r.said = {}; xi.player.onPlayerLevelUp(r)
+ok(#AREA == heardBefore and #r.said == 0, 'and is not announced again')
+r.vars.PRESTIGE_DRK_DONE = nil; r.jobs[8] = 74; ok(not X.running(r), 'also when it finished before _DONE was kept'); r.vars.PRESTIGE_DRK_T2 = nil; ok(X.running(r), 'a run not finished is running')
 local old = entity(1, 71, 'Old'); old.jobs = { [8] = 75 }; old.vars.PRESTIGE_DRK = 1; xi.player.onPlayerLevelUp(old)
 ok(heard(old, 'Your Prestige 1 run is done.') and not old.vars.PRESTIGE_DRK_T1, 'an untimed run')
 -- not a bot, not another job, not a job never prestiged
+heardBefore = #AREA; old.jobs[8] = 74; ok(not X.running(old), 'an untimed run stays finished'); old.jobs[8] = 75; xi.player.onPlayerLevelUp(old); ok(#AREA == heardBefore, 'once too')
 local bot = entity(1, 72, 'Bot'); bot.jobs = { [8] = 75 }; bot.vars.PRESTIGE_DRK = 1; bot.vars['[Bot]Started'] = 1; ok(not X.levelUp(bot), 'not a bot')
 local fresh = entity(1, 73, 'Fresh'); fresh.jobs = { [8] = 75 }; ok(not X.levelUp(fresh), 'never prestiged')
+-- milestones: marks once each, boosts that add up, only on that job, gone when the run is done
+AREA = {}
+local g = entity(1, 80, 'Climber'); g.jobs = { [8] = 75, [1] = 75 }; ok(X.start(g, 8, 0), 'climb'); g.vars.XIFO_BATTLE_MARKS = 0
+local function lv(n) g.jobs[8] = n; g.said = {}; xi.player.onPlayerLevelUp(g) end
+lv(14); ok(#g.said == 0 and g.vars.XIFO_BATTLE_MARKS == 0, 'nothing at 14')
+lv(15); ok(g.vars.XIFO_BATTLE_MARKS == 25 and g.mods[M.REGEN] == 1 and g.mods[M.REFRESH] == 1 and heard(g, 'DRK level 15 on your Prestige 1 run: 25 Battle Marks and Regen +1, Refresh +1 for this run.'), 'level 15')
+lv(14); lv(15); ok(g.vars.XIFO_BATTLE_MARKS == 25 and g.mods[M.REGEN] == 1 and #g.said == 0, 'dying back and forth pays once and keeps the boost')
+g.said = {}; cmds.prestige.onTrigger(g); ok(heard(g, "This run's boosts: Regen +1, Refresh +1.") and heard(g, 'Next reward at level 30: 50 Battle Marks and Accuracy +5'), 'status')
+lv(46); ok(g.vars.XIFO_BATTLE_MARKS == 150 and g.mods[M.ACC] == 5 and g.mods[M.ATT] == 15 and g.mods[M.MATT] == 5, 'two at once')
+g.mjob = 1; X.refresh(g); ok(g.mods[M.ATT] == 5 and g.mods[M.REGEN] == 0 and g.mods[M.ACC] == 0, 'another job: the bonus, not the boosts'); g.mjob = 8
+ok(#MINUTES > 0, 'a check every minute'); local mine; for _, t in ipairs(MINUTES) do if t[1] == g then ok(not mine, 'only one'); mine = t end end; mine[2](g); ok(g.mods[M.ATT] == 15, 'back on the job: put on within a minute')
+g.mods, g.loc = {}, {}; g.said = {}; xi.player.onGameIn(g, false, true); run(); ok(g.mods[M.ATT] == 15 and g.mods[M.REGEN] == 1 and #g.said == 0, 'after a zone line, not paid again')
+lv(60); ok(g.vars.XIFO_BATTLE_MARKS == 250 and g.mods[M.EXP_BONUS] == 15, 'level 60')
+lv(75); ok(g.mods[M.EXP_BONUS] == 0 and g.mods[M.REGEN] == 0 and g.mods[M.ATT] == 5 and g.vars.XIFO_BATTLE_MARKS == 250 and heard(g, 'DRK is back to 75!'), 'done: boosts gone, bonus stays')
+g.jobs[6], g.jobs[14] = 75, 75; ok(X.start(g, 8, 1) and X.milestone(g, 8) == 0, 'a new run starts clean'); g.vars.XIFO_BATTLE_MARKS = 0; lv(15); ok(g.vars.XIFO_BATTLE_MARKS == 25, 'and pays again')
+-- a run that began before milestones: what it passed is given at the next login
+local mid = entity(1, 81, 'Midway'); mid.jobs = { [8] = 16 }; mid.vars.PRESTIGE_DRK = 1; xi.player.onGameIn(mid); run(); ok(mid.vars.XIFO_BATTLE_MARKS == 25 and mid.mods[M.REGEN] == 1, 'caught up at login')
+xi.module.registry = {}; mid.said = {}; mid.jobs[8] = 30; xi.player.onPlayerLevelUp(mid); ok(mid.vars.XIFO_BATTLE_MARKS == 25 and heard(mid, 'run: Accuracy +5') and not heard(mid, 'Marks'), 'no marks on a server without them'); xi.module.registry = { { name = 'battle_marks', enabled = true } }
+for _, st in ipairs(S.MILESTONES) do for _, b in ipairs(st[3]) do ok(xi.mod[b[1]], 'milestone stat ' .. b[1]) end end
+-- perks: a point a rank, on that job only
+E.getHPP = function(self) return self.hpp or 100 end; E.addHP = function(self, v) self.gotHP = (self.gotHP or 0) + v end; E.addMP = function(self, v) self.gotMP = (self.gotMP or 0) + v end
+E.addTP = function(self, v) self.gotTP = (self.gotTP or 0) + v end; E.isAlive = function(self) return not self.dead end; E.checkKillCredit = function(self, mob) return not mob.weak end
+local REAL_RANDOM = math.random
+local k = entity(1, 90, 'Perky'); k.jobs = { [8] = 75, [1] = 75, [6] = 75 }; k.vars.XIFO_BATTLE_MARKS = 0
+cmds.prestige.onTrigger(k, 'perks'); ok(heard(k, 'first perk point at Prestige 1') and heard(k, 'Reaper: Kills give back 4% HP / Kills give back 7% HP / Kills give back 10% HP') and not k.menu, 'perks before Prestige 1: told, not chosen')
+ok(X.start(k, 8, 0) and heard(k, 'DRK has 1 perk point to spend: !prestige perks'), 'told about the point')
+k.vars.XIFO_BATTLE_MARKS = 0; k.said = {}; cmds.prestige.onTrigger(k, 'perks'); ok(k.menu and k.menu.title == 'DRK perks (1 to spend)' and #k.menu.options == 4 and heard(k, 'Bloodrush 0/3: not yet; next Under half HP: Haste +5%'), 'the menu')
+pick(k, 'Executioner'); ok(k.menu.title == 'Put a point in Executioner?', 'asked'); pick(k, 'No'); ok(k.menu and X.perks(k, 8)[2] == 0, 'no'); pick(k, 'Executioner'); pick(k, 'Yes')
+ok(X.perks(k, 8)[2] == 1 and select(2, X.perks(k, 8)) == 0 and k.mods[M.ALL_WSDMG_ALL_HITS] == 4 and heard(k, 'Executioner 1 of 3: Weapon skill damage +4%, while you are on DRK.') and not k.menu, 'chosen and on')
+ok(not X.choosePerk(k, 8, 1) and heard(k, 'no perk points left'), 'no second one')
+k.mjob = 1; X.refresh(k); ok(k.mods[M.ALL_WSDMG_ALL_HITS] == 0 and k.mods[M.ATT] == 5, 'not on another job'); k.mjob = 8; X.refresh(k); ok(k.mods[M.ALL_WSDMG_ALL_HITS] == 4, 'back')
+ok(not X.resetPerks(k, 8) and heard(k, 'costs 200 Battle Marks. You have 0.'), 'taking back costs marks'); k.vars.XIFO_BATTLE_MARKS = 250
+ok(X.resetPerks(k, 8) and k.vars.XIFO_BATTLE_MARKS == 50 and k.mods[M.ALL_WSDMG_ALL_HITS] == 0 and select(2, X.perks(k, 8)) == 1, 'taken back'); ok(not X.resetPerks(k, 8) and k.vars.XIFO_BATTLE_MARKS == 50, 'nothing twice')
+-- the low HP one: on under half, off again
+MINUTES = nil; local before = #TIMERS; ok(X.choosePerk(k, 8, 3) and #TIMERS == before + 1 and (k.mods[M.HASTE_ABILITY] or 0) == 0, 'Bloodrush waits'); local function tick() local t = table.remove(TIMERS); t[2](t[1]) end
+k.hpp = 49; tick(); ok(k.mods[M.HASTE_ABILITY] == 500, 'under half'); k.hpp = 0; tick(); ok(k.mods[M.HASTE_ABILITY] == 0, 'not when knocked out'); k.hpp = 30; tick(); k.hpp = 80; tick(); ok(k.mods[M.HASTE_ABILITY] == 0 and #TIMERS == before + 1, 'healed, one watch')
+k.vars.XIFO_BATTLE_MARKS = 200; X.resetPerks(k, 8); tick(); ok(#TIMERS == before, 'the watch ends with the perk')
+-- kills
+local prey = { getLocalVar = function() return 0 end, getMaster = function() end }
+S.RIVAL.CHANCE = 1e6; X.choosePerk(k, 8, 1); xi.mob.onMobDeathEx('mob', nil, true, false); X.onKill(prey, k); ok(k.gotHP == 4, 'Reaper'); prey.weak = true; X.onKill(prey, k); ok(k.gotHP == 4, 'not from a kill worth nothing'); prey.weak = nil
+k.dead = true; X.onKill(prey, k); ok(k.gotHP == 4, 'not while down'); k.dead = nil
+k.vars.PRESTIGE_DRK_PERKS = 33; ok(X.perks(k, 8)[2] == 0 and X.perks(k, 8)[3] == 0, 'more points than ranks: none count'); k.vars.PRESTIGE_DRK_PERKS = 0
+k.vars.PRESTIGE_DRK = 5; for _ = 1, 3 do ok(X.choosePerk(k, 8, 1), 'a point') end; ok(not X.choosePerk(k, 8, 1) and heard(k, 'Reaper is already full'), 'three at most'); X.choosePerk(k, 8, 2); X.choosePerk(k, 8, 2); ok(k.vars.PRESTIGE_DRK_PERKS == 320 and select(2, X.perks(k, 8)) == 0, 'five points')
+k.gotHP = 0; X.onKill(prey, k); ok(k.gotHP == 10, 'Reaper 3')
+local np = 0; for name, list in pairs(S.PERKS) do np = np + 1; ok(xi.job[name] and #list == 3, name); for _, pk in ipairs(list) do local st = pk[2]:gsub('^LOW:', ''); ok(#pk[3] == 3 and (xi.mod[st] or st:find('^KILL_[HMT]P$')) and #pk[1] <= 14, name .. ' ' .. pk[1]); for i = 1, 3 do ok(string.format(pk[4], (pk[5] or pk[3])[i]) and (pk[5] or pk[3])[i] > 0, 'text') end end end; ok(np == 18, 'perks for 18 jobs')
+-- menus are short enough for the game (150 bytes in all; a choice comes back with its title in 127, name and wrapping included)
+for _, j in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' }) do
+    k.mjob = xi.job[j]; k.vars['PRESTIGE_' .. j] = 5; k.vars['PRESTIGE_' .. j .. '_PERKS'] = 111
+    for _, open in ipairs({ function() cmds.prestige.onTrigger(k, 'perks') end, function() X.menu(k) end, function() X.menu(k); pick(k, 'More') end }) do
+        open(); local bytes, long = #k.menu.title + 2, 0; for _, o in ipairs(k.menu.options) do bytes = bytes + #o[1] + 2; long = math.max(long, #o[1]) end
+        ok(bytes <= 150 and #k.menu.title + long <= 127 - 31 - 15, j .. ' menu ' .. bytes)
+    end
+    for _, t in ipairs(k.said) do ok(#t <= 150, 'a line too long for the chat: ' .. t) end; k.vars['PRESTIGE_' .. j] = 0; k.menu = nil
+end
+-- the rival: a whole run with a pretend area
+local GONE, SPAWN = {}, {}; xi.mobMod = setmetatable({ EXP_BONUS = 28 }, { __index = function(_, key) return key end }); xi.zoneType = { CITY = 1, OUTDOORS = 2, DUNGEON = 4, DYNAMIS = 0x80, INSTANCED = 0x100 }
+local mobs = {}; GetMobByID = function(id) return mobs[id] end; DespawnMob = function(id) GONE[#GONE + 1] = id; mobs[id] = nil end
+local field = { mask = 2 + 8 }; function field:getTypeMask() return self.mask end; function field:findClosestNavPoint(pt) return not self.walled and pt or nil end; function field:canReach() return true end
+function field:insertDynamicEntity(t) local b = entity(3, 5000 + #SPAWN, t.packetName); b.table, b.maxhp, b.mobmods, b.ears, b.zone = t, 1000, {}, {}, 100; SPAWN[#SPAWN + 1] = b; mobs[b.id] = b; return b end
+E.getZone = function(self) return self.area end; E.getZoneID = function(self) return self.zone end; E.getBattlefield = function(self) return self.bf end; E.getInstance = function() end; E.isInDynamis = function() return false end
+E.getXPos = function() return 10 end; E.getYPos = function() return 0 end; E.getZPos = function() return 20 end; E.checkDistance = function(self, o) return o.far or self.far or 5 end; E.setSpawn = function() end; E.spawn = function() end; E.setAllegiance = function() end
+E.setMobMod = function(self, a, v) self.mobmods[a] = v end; E.delMod = function(self, a, v) self:addMod(a, -v) end; E.addListener = function(self, ev, _, fn) self.ears[ev] = fn end; E.updateEnmity = function(self, t) self.mad = t end
+E.getMaxHP = function(self) return (self.maxhp or 100) + (self.maxhp and self.mods[M.HP] or 0) end; E.getHP = function(self) return self.hp end
+local v = entity(1, 95, 'Hunted'); v.jobs = { [8] = 75 }; v.area, v.zone = field, 100; v.getPartyWithTrusts = function() return { v, v.friend } end; X.start(v, 8, 0); v.vars.XIFO_BATTLE_MARKS = 0; TIMERS = {}; S.RIVAL.CHANCE = 1; X.rivals = {}
+local function step(n) for _ = 1, n or 1 do local now = TIMERS; TIMERS = {}; for _, t in ipairs(now) do t[2](t[1]) end end end
+local function hunt() v.said = {}; X.onKill(prey, v) end
+v.jobs[8] = 19; hunt(); ok(#TIMERS == 0 and not X.rivals[95], 'not before level 20'); local due = X.rivalDue(v); ok(due >= 20 and due <= 35 and X.rivalDue(v) == due, 'a level is picked once')
+v.jobs[8] = due - 1; hunt(); ok(not X.rivals[95], 'a level early'); v.jobs[8] = due
+field.mask = 1; hunt(); ok(not X.rivals[95], 'never in town'); field.mask = 2 + 0x80; hunt(); ok(not X.rivals[95], 'nor Dynamis'); field.mask = 2; v.bf = {}; hunt(); ok(not X.rivals[95], 'nor a battlefield'); v.bf = nil
+hunt(); ok(X.rivals[95] and heard(v, 'You feel eyes on your back. Mordrake is close') and #SPAWN == 0, 'the warning'); hunt(); ok(#v.said == 0 and #TIMERS == 1, 'only once')
+v.fighting = true; step(3); ok(#SPAWN == 0, 'waits for your fight to end'); v.fighting = nil; step(); ok(#SPAWN == 1 and heard(v, 'Mordrake: "So you\'re the DRK who started over.'), 'here it is')
+local b = SPAWN[1]; ok(b.table.minLevel == due + 1 and b.hp == 2500 and b.mobmods.BASE_DAMAGE_MULTIPLIER == 110 and b.mobmods.NO_DROPS == 1 and #b.table.look == 42, 'level, HP for one, damage'); step(); ok(b.mad == v, 'it comes at you')
+b.hpp = 40; step(); ok(heard(v, 'flies into a rage') and b.mods[M.ATTP] == 25, 'the trick'); step(3); ok(b.mods[M.ATTP] == 0, 'over again'); local marks = v.vars.XIFO_BATTLE_MARKS
+-- knocked out: half a minute for the others, then it has won
+v.dead = true; step(9); ok(#GONE == 0, 'your squad may still win'); step(3); ok(#GONE == 1 and v.vars.PRESTIGE_DRK_RVL == 1 and v.vars.PRESTIGE_RIVAL_LOST == 1 and not X.rivals[95] and heard(v, 'I\'ll add your name to my list'), 'it won'); v.dead = nil; TIMERS = {}
+hunt(); ok(not X.rivals[95], 'not right back'); v.vars.PRESTIGE_DRK_RVT = 0; v.friend = entity(2, 96, 'Mate'); v.friend.zone = 100
+hunt(); step(); b = SPAWN[2]; ok(heard(v, 'Hunted! Back for number 2?') and b.hp == math.floor(3500 * 1.1) and b.mobmods.BASE_DAMAGE_MULTIPLIER == 115, 'stronger, and for two: ' .. tostring(b.hp))
+AREA = {}; b.dead = true; b.ears.DEATH(b); ok(v.vars.XIFO_BATTLE_MARKS == marks + 100 and v.mods[M.EXP_BONUS] == 5 and X.rivalWins(v, 8) == 1 and v.vars.PRESTIGE_DRK_RVL == 0 and v.vars.PRESTIGE_RIVAL_WON == 1 and heard(v, 'and got even! 100 Battle Marks and Experience +5% for this run.') and #AREA == 1, 'you won')
+b.ears.DEATH(b); ok(v.vars.PRESTIGE_RIVAL_WON == 1, 'once'); step(3); ok(#TIMERS == 0, 'its watch ended')
+-- leaving: no win, no loss; a knocked out player who goes home has lost
+v.vars.PRESTIGE_DRK_RVT = 0; hunt(); ok(not X.rivals[95], 'the second visit is later'); v.jobs[8] = X.rivalDue(v); ok(v.jobs[8] >= 50 and v.jobs[8] <= 65, 'from 50 to 65'); hunt(); step(); ok(#SPAWN == 3, 'again')
+v.zone = 101; v.said = {}; xi.player.onGameIn(v, false, true); step(); ok(heard(v, 'lost your track') and not X.rivals[95] and GONE[#GONE] == SPAWN[3].id and (v.vars.PRESTIGE_DRK_RVL or 0) == 0, 'a zone line ends it'); v.zone = 100; TIMERS = {}
+v.vars.PRESTIGE_DRK_RVT = 0; hunt(); step(); v.dead = true; step(2); v.dead = nil; v.zone = 101; v.said = {}; xi.player.onGameIn(v, false, true); step(); ok(v.vars.PRESTIGE_DRK_RVL == 1 and heard(v, 'stronger for it'), 'going home knocked out is a loss'); v.zone = 100; TIMERS = {}
+v.vars.PRESTIGE_DRK_RVT = 0; hunt(); v.zone = 101; TIMERS = {}; ok(X.settleRival(v), 'a zone line before it came'); v.zone = 100; field.walled = true; hunt(); step(); ok(#SPAWN == 4 and not X.rivals[95] and v.vars.PRESTIGE_DRK_RVT > os.time(), 'nowhere to stand: later'); field.walled = nil
+v.vars.PRESTIGE_DRK_RVT = 0; hunt(); step(); b = SPAWN[5]; b.far = 100; step(2); ok(not X.rivals[95] and GONE[#GONE] == b.id, 'you ran'); TIMERS = {}
+v.vars.PRESTIGE_DRK_RVT = 0; hunt(); step(); b = SPAWN[6]; b.dead = true; b.ears.DEATH(b); ok(X.rivalWins(v, 8) == 2 and X.rivalDue(v) == nil and v.mods[M.EXP_BONUS] == 10 + (X.milestone(v, 8) >= 60 and 15 or 0), 'both beaten'); v.vars.PRESTIGE_DRK_RVT = 0; TIMERS = {}; hunt(); ok(not X.rivals[95], 'no third')
+v.said = {}; cmds.prestige.onTrigger(v, 'rival'); ok(heard(v, 'Your rival on DRK is Mordrake. All rivals: you won 2, they won 2.') and heard(v, 'You beat it for good this run'), 'the score')
+v.jobs[8] = 75; xi.player.onPlayerLevelUp(v); ok(v.mods[M.EXP_BONUS] == 0, 'the run is over: so is its boost'); hunt(); ok(not X.rivals[95], 'no run, no rival')
+v.jobs[6], v.jobs[1] = 75, 75; ok(X.start(v, 8, 1) and X.rivalWins(v, 8) == 0, 'a new run, a new hunt'); S.RIVAL.ON = false; v.jobs[8] = 60; v.vars.PRESTIGE_DRK_RVT = 0; TIMERS = {}; hunt(); ok(not X.rivals[95], 'turned off'); S.RIVAL.ON = true
+for _, style in pairs({ 1, 3, 4, 6, 7, 18 }) do v.mjob = style; v.jobs[style] = 40; v.vars['PRESTIGE_' .. ({ [1] = 'WAR', [3] = 'WHM', [4] = 'BLM', [6] = 'THF', [7] = 'PLD', [18] = 'PUP' })[style]] = 1; TIMERS = {}; local bb, f = X.spawnRival(v); ok(bb, 'every kind'); bb.hpp = 40; step(2); ok(f.tricked, 'trick of ' .. bb.name); X.rivals = {} end
+TIMERS = {}; math.random = REAL_RANDOM
+-- a settings file from 0.3: untouched bonuses become the new ones, changed ones stay
+local old3 = dofile('tests/settings_0.3.2.lua'); old3.BONUSES.PLD[1][3] = { 1, 1, 1, 1, 99 }
+package.loaded['modules/prestige/lua/prestige_settings'] = old3; dofile(LUA .. 'prestige.lua')
+local function eq(a, b) if type(a) ~= 'table' then return a == b end; for k, v in pairs(a) do if type(b) ~= 'table' or not eq(v, b[k]) then return false end end; for k in pairs(b) do if a[k] == nil then return false end end; return true end
+for name in pairs(S.BONUSES) do if name ~= 'PLD' then ok(eq(old3.BONUSES[name], S.BONUSES[name]), 'upgraded ' .. name) end; ok(eq(old3.CAPSTONES[name], S.CAPSTONES[name]), 'capstone ' .. name) end
+ok(old3.BONUSES.PLD[1][3][5] == 99, 'a changed bonus is left alone'); ok(eq(old3.MILESTONES, S.MILESTONES), 'milestones reach an old file'); S.RIVAL.CHANCE = 6; ok(eq(old3.PERKS, S.PERKS) and eq(old3.RIVAL, S.RIVAL) and old3.PERK_RESET == S.PERK_RESET, 'so do perks and the rival')
+local kept = dofile('tests/settings_0.3.2.lua'); kept.BONUS_SET = 2; package.loaded['modules/prestige/lua/prestige_settings'] = kept; dofile(LUA .. 'prestige.lua'); ok(kept.BONUSES.WAR[1][3][5] == 6, 'BONUS_SET keeps the file as written')
+package.loaded['modules/prestige/lua/prestige_settings'] = S; X = xi.prestige
 -- history
 r.said = {}; cmds.prestige.onTrigger(r, 'history'); ok(heard(r, 'DRK: P1 ') and heard(r, 'run 3h 12m') and heard(r, 'run 2h 00m') and heard(r, 'best run 2h 00m'), 'history')
 old.said = {}; cmds.prestige.onTrigger(old, 'history'); ok(heard(old, 'P1 before records'), 'history from before records')

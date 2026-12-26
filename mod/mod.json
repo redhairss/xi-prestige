@@ -1,12 +1,10 @@
 {
   "id": "prestige",
   "name": "Prestige",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "author": "redhairss",
-  "description": "Start a level 75 job over from level 1 for a permanent bonus on every job, up to five times per job: Battle Marks, titles, capstones, and stars by your name with Mistglass.",
+  "description": "Start a level 75 job over from level 1 for a permanent bonus on every job, up to five times per job: perks, a rival who hunts you, Battle Marks, titles, capstones, and stars by your name with Mistglass.",
   "supports": [
-    "v0.5.6",
-    "v0.5.7",
     "v0.5.8"
   ],
   "modules": [

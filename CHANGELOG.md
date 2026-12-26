@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (26 December 2026)
+
+- Supports Forever v0.5.8. On v0.5.6 or v0.5.7, stay on 0.3.2.
+- **Perks:** every rank gives that job a point to put in one of three perks, like Reaper (kills give back HP), Executioner (weapon skill damage) or Bloodrush (Haste under half HP) on DRK. They work while you're on that job. `!prestige perks`. Ranks you already have count.
+- **A rival:** an adventurer of your own job hunts you twice during each run. Beat it for Battle Marks and faster experience; lose and it comes back stronger. `!prestige rival`.
+- **Fixed:** Emeritus wears his armor.
+- **Rewards on the way back up:** at levels 15, 30, 45 and 60 of every run you get Battle Marks (25, 50, 75, 100) and a boost for that job that lasts until the run is done. Already on a run? What you've passed is given at your next login. `!prestige` shows your boosts and the next reward.
+- **Stronger bonuses for the jobs that gave little:** WAR, WHM, BLM, PLD, BST, BRD, RNG, NIN and BLU, and SMN's capstone (Conserve MP +15). Nothing got weaker. Your settings file is kept: only numbers you never changed are updated.
+- **Fixed:** dying at 75 and dropping to 74 after a finished run no longer slows your experience again, and the server no longer hears "finished a run" a second time.
+
 ## 0.3.2 (25 December 2026)
 
 - Supports Forever v0.5.8 as well as v0.5.6 and v0.5.7.

@@ -21,30 +21,130 @@ return {
     STARS = { 1, 3, 6, 10, 18 },        -- the stars by your name (Mistglass draws them): how many different jobs you
                                         -- must have prestiged for 1, 2, 3, 4 and 5 stars
 
+    -- Rewards on the way back to 75. Each is reached once per run: Battle Marks (on a server that has them), and a boost
+    -- for that job that adds up and lasts until the run is done. { } = none.
+    -- { level, Battle Marks, { { 'the stat', the amount, 'how it is shown' }, ... } }
+    MILESTONES = {
+        { 15, 25,  { { 'REGEN', 1, 'Regen +1' }, { 'REFRESH', 1, 'Refresh +1' } } },
+        { 30, 50,  { { 'ACC', 5, 'Accuracy +5' }, { 'RACC', 5, 'Ranged Accuracy +5' }, { 'MACC', 5, 'Magic Accuracy +5' } } },
+        { 45, 75,  { { 'ATT', 10, 'Attack +10' }, { 'RATT', 10, 'Ranged Attack +10' }, { 'MATT', 5, 'Magic Attack +5' } } },
+        { 60, 100, { { 'EXP_BONUS', 15, 'Experience +15%' } } },
+    },
+
+    -- Perks: each rank gives its job one point, to put in one of three perks (at most 3 in each). They work only while you
+    -- are ON that job, at every level. PERK_RESET: the Battle Marks it costs to take a job's points back (free on a server
+    -- without them). PERKS = {} turns them off.
+    -- { 'name', 'the stat', { at 1, 2, 3 points }, 'how it is shown', { the numbers shown, when they aren't the same } }
+    -- Not stats: KILL_HP, KILL_MP (percent of your most, for a kill worth experience), KILL_TP (1000 = 100%).
+    -- 'LOW:<stat>' works while your HP is under half.
+    PERK_RESET = 200,
+    PERKS = {
+        WAR = { { 'Berserker',     'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+                { 'Ironhide',      'DMGPHYS',                { -200, -400, -600 },   'Physical damage taken -%d%%', { 2, 4, 6 } },
+                { 'Warpath',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        MNK = { { 'Stone Fists',   'KICK_ATTACK_RATE',       { 4, 8, 12 },           'Kick Attacks +%d%%' },
+                { 'Riposte',       'COUNTER',                { 3, 6, 9 },            'Counter +%d%%' },
+                { 'Second Wind',   'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' } },
+        WHM = { { 'Grace',         'CURE_POTENCY',           { 4, 8, 12 },           'Cure potency +%d%%' },
+                { 'Quick Prayer',  'CURE_CAST_TIME',         { 5, 10, 15 },          'Cures cast %d%% faster' },
+                { 'Wellspring',    'KILL_MP',                { 3, 5, 8 },            'Kills give back %d%% MP' } },
+        BLM = { { 'Hexfire',       'MATT',                   { 4, 8, 12 },           'Magic Attack +%d' },
+                { 'Swift Runes',   'FASTCAST',               { 4, 7, 10 },           'Fast Cast +%d%%' },
+                { 'Soul Siphon',   'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        RDM = { { 'Duelist',       'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+                { 'Piercing Mind', 'MACC',                   { 4, 8, 12 },           'Magic Accuracy +%d' },
+                { 'Lingering',     'ENH_MAGIC_DURATION',     { 10, 20, 30 },         'Enhancing magic lasts %d%% longer' } },
+        THF = { { 'Cutthroat',     'CRIT_DMG_INCREASE',      { 4, 8, 12 },           'Critical hit damage +%d%%' },
+                { 'Shadowstep',    'EVA',                    { 6, 12, 18 },          'Evasion +%d' },
+                { 'Flurry',        'TRIPLE_ATTACK',          { 1, 2, 3 },            'Triple Attack +%d%%' } },
+        PLD = { { 'Bulwark',       'SHIELDBLOCKRATE',        { 4, 8, 12 },           'Shield block rate +%d%%' },
+                { 'Vow',           'ENMITY',                 { 5, 10, 15 },          'Enmity +%d' },
+                { 'Last Stand',    'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+        DRK = { { 'Reaper',        'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' },
+                { 'Executioner',   'ALL_WSDMG_ALL_HITS',     { 4, 7, 10 },           'Weapon skill damage +%d%%' },
+                { 'Bloodrush',     'LOW:HASTE_ABILITY',      { 500, 1000, 1500 },    'Under half HP: Haste +%d%%', { 5, 10, 15 } } },
+        BST = { { 'Feral',         'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+                { 'Alpha',         'CHARM_CHANCE',           { 5, 10, 15 },          'Charm chance +%d%%' },
+                { 'Thick Hide',    'DMGPHYS',                { -200, -400, -600 },   'Physical damage taken -%d%%', { 2, 4, 6 } } },
+        BRD = { { 'Encore',        'SONG_DURATION_BONUS',    { 10, 20, 30 },         'Songs last %d%% longer' },
+                { 'Allegro',       'SONG_SPELLCASTING_TIME', { 5, 10, 15 },          'Songs cast %d%% faster' },
+                { 'Showstopper',   'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        RNG = { { 'Quickdraw',     'SNAPSHOT',               { 4, 7, 10 },           'Snapshot +%d%%' },
+                { 'Double Tap',    'RAPID_SHOT',             { 5, 10, 15 },          'Rapid Shot +%d%%' },
+                { 'Scavenger',     'RECYCLE',                { 10, 20, 30 },         'Recycle +%d%%' } },
+        SAM = { { 'Deathblow',     'ALL_WSDMG_ALL_HITS',     { 3, 6, 9 },            'Weapon skill damage +%d%%' },
+                { 'Persistence',   'ZANSHIN',                { 5, 10, 15 },          'Zanshin +%d%%' },
+                { 'Momentum',      'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        NIN = { { 'Twin Fangs',    'DUAL_WIELD',             { 2, 4, 6 },            'Dual Wield +%d%%' },
+                { 'Elementalist',  'NIN_NUKE_BONUS_GEAR',    { 5, 10, 15 },          'Ninjutsu Magic Attack +%d' },
+                { 'Vanish',        'LOW:EVA',                { 10, 20, 30 },         'Under half HP: Evasion +%d' } },
+        DRG = { { 'High Flyer',    'JUMP_ATT_BONUS',         { 6, 12, 18 },          'Jump attack +%d%%' },
+                { 'Impale',        'ALL_WSDMG_ALL_HITS',     { 3, 6, 9 },            'Weapon skill damage +%d%%' },
+                { 'Dragon Heart',  'KILL_HP',                { 4, 7, 10 },           'Kills give back %d%% HP' } },
+        SMN = { { 'Pactbound',     'BP_DELAY',               { 2, 4, 6 },            'Blood Pacts ready %d seconds sooner' },
+                { 'Kinship',       'PERPETUATION_REDUCTION', { 1, 2, 3 },            'Avatar upkeep -%d MP' },
+                { 'Mana Font',     'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        BLU = { { 'Azure Might',   'MATT',                   { 4, 7, 10 },           'Magic Attack +%d' },
+                { 'Savagery',      'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' },
+                { 'Devour',        'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        COR = { { 'High Roller',   'QUICK_DRAW_DMG_PERCENT', { 5, 10, 15 },          'Quick Draw damage +%d%%' },
+                { 'Fast Hands',    'SNAPSHOT',               { 4, 7, 10 },           'Snapshot +%d%%' },
+                { 'Jackpot',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        PUP = { { 'Tuned Up',      'AUTO_MELEE_SKILL',       { 5, 10, 15 },          'Automaton melee skill +%d' },
+                { 'Marksman',      'AUTO_RANGED_SKILL',      { 5, 10, 15 },          'Automaton ranged skill +%d' },
+                { 'Failsafe',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+    },
+
+    -- The rival: an adventurer of your own job, gone wrong, who comes for you while you level a prestiged job back up.
+    RIVAL = {
+        ON     = true,
+        LEVELS = { { 20, 35 }, { 50, 65 } },   -- one visit in each of these, at a level picked at random
+        CHANCE = 6,                            -- once it is due: 1 in this many kills worth experience brings it
+        WARN   = 15,                           -- seconds between its warning and its arrival (it waits for your fight to end)
+        ABOVE  = 1,                            -- levels above you (the level you fight at)
+        HP     = 2.5,                          -- its HP: this many monsters of its level when you are alone,
+        HP_EACH = 1.0,                         -- and this much more for each one fighting beside you
+        DAMAGE = 110,                          -- its plain hits, in percent of a normal monster's
+        GROWS  = { HP = 10, DAMAGE = 5, MOST = 3 }, -- each time it beats you, in percent (counted at most MOST times)
+        BACK   = 30,                           -- minutes before it tries again after it beat you or lost your track
+        STAYS  = 10,                           -- minutes before it gives up on a fight
+        MARKS  = { 75, 125 },                  -- Battle Marks for the first and second win of a run
+        REVENGE = 25,                          -- more for each time it had beaten you since your last win (MOST counts here too)
+        EXP    = 5,                            -- percent more experience from kills for the rest of the run, for each win
+    },
+
     -- where the NPC stands
     NPC = { name = 'Emeritus', zone = 'UPPER_JEUNO', x = -96.0, y = 0.0, z = 167.5, rot = 128 },
+
+    -- Which defaults the bonuses below started from. In a file without this line, bonuses you never changed get the 0.4.0
+    -- numbers; ones you changed are left alone. With it, everything below is used exactly as written.
+    BONUS_SET = 2,
 
     -- What each job's prestige gives, at Prestige 1 to 5. It works on ALL your jobs, always.
     -- { 'the stat (scripts/enum/mod.codegen.lua)', 'how it is shown', { P1, P2, P3, P4, P5 } }
     BONUSES = {
-        WAR = { { 'STR',             'STR +%d',                  { 1, 2, 3, 4, 6 } } },
+        WAR = { { 'STR',             'STR +%d',                  { 2, 4, 6, 8, 10 } } },
         MNK = { { 'HPP',             'Max HP +%d%%',             { 2, 4, 6, 8, 10 } } },
-        WHM = { { 'CURE_POTENCY',    'Cure potency +%d%%',       { 2, 4, 6, 8, 10 } } },
-        BLM = { { 'MATT',            'Magic Attack +%d',         { 1, 2, 4, 6, 8 } } },
+        WHM = { { 'CURE_POTENCY',    'Cure potency +%d%%',       { 2, 4, 6, 8, 10 } },
+                { 'HPHEAL',          'HP while resting +%d',     { 2, 4, 6, 8, 10 } } },
+        BLM = { { 'MATT',            'Magic Attack +%d',         { 2, 4, 6, 8, 10 } } },
         RDM = { { 'FASTCAST',        'Fast Cast +%d%%',          { 1, 2, 3, 4, 5 } } },
         THF = { { 'EVA',             'Evasion +%d',              { 3, 6, 9, 12, 15 } },
                 { 'TREASURE_HUNTER', 'Treasure Hunter +%d',      { 0, 0, 1, 1, 2 } } },
-        PLD = { { 'DEF',             'Defense +%d',              { 5, 10, 15, 20, 30 } } },
+        PLD = { { 'DEF',             'Defense +%d',              { 10, 20, 30, 40, 60 } } },
         DRK = { { 'ATT',             'Attack +%d',               { 5, 10, 15, 20, 25 } } },
-        BST = { { 'VIT',             'VIT +%d',                  { 1, 2, 3, 4, 6 } } },
-        BRD = { { 'MEVA',            'Magic Evasion +%d',        { 3, 6, 9, 12, 15 } } },
-        RNG = { { 'RACC',            'Ranged Accuracy +%d',      { 3, 6, 9, 12, 15 } } },
+        BST = { { 'VIT',             'VIT +%d',                  { 2, 4, 6, 8, 10 } },
+                { 'HP',              'Max HP +%d',               { 10, 20, 30, 40, 50 } } },
+        BRD = { { 'MEVA',            'Magic Evasion +%d',        { 5, 10, 15, 20, 25 } } },
+        RNG = { { 'RACC',            'Ranged Accuracy +%d',      { 3, 6, 9, 12, 15 } },
+                { 'CRITHITRATE',     'Critical hit rate +%d%%',  { 1, 1, 1, 2, 2 } } },
         SAM = { { 'STORETP',         'Store TP +%d',             { 2, 4, 6, 8, 10 } } },
-        NIN = { { 'SUBTLE_BLOW',     'Subtle Blow +%d',          { 2, 4, 6, 8, 10 } } },
+        NIN = { { 'SUBTLE_BLOW',     'Subtle Blow +%d',          { 2, 4, 6, 8, 10 } },
+                { 'DEX',             'DEX +%d',                  { 1, 2, 3, 4, 6 } } },
         DRG = { { 'ACC',             'Accuracy +%d',             { 3, 6, 9, 12, 15 } } },
         SMN = { { 'MPP',             'Max MP +%d%%',             { 2, 4, 6, 8, 10 } } },
-        BLU = { { 'INT',             'INT +%d',                  { 1, 2, 3, 4, 6 } },
-                { 'MND',             'MND +%d',                  { 1, 2, 3, 4, 6 } } },
+        BLU = { { 'INT',             'INT +%d',                  { 2, 3, 4, 6, 8 } },
+                { 'MND',             'MND +%d',                  { 2, 3, 4, 6, 8 } } },
         COR = { { 'EXP_BONUS',       'Experience +%d%%',         { 2, 4, 6, 8, 10 } } },
         PUP = { { 'REGEN',           'Regen +%d',                { 1, 1, 2, 2, 3 } } },
     },
@@ -67,7 +167,7 @@ return {
         SAM = { 'REGAIN',               50,   'Regain: +5 TP every 3 seconds' },
         NIN = { 'DMGMAGIC',             -500, 'Magic damage taken -5%' },      -- (in hundredths of a percent)
         DRG = { 'SKILLCHAINDMG',        1000, 'Skillchain damage +10%' },      -- (in hundredths of a percent)
-        SMN = { 'CONSERVE_MP',          5,    'Conserve MP +5' },
+        SMN = { 'CONSERVE_MP',          15,   'Conserve MP +15' },
         BLU = { 'MACC',                 10,   'Magic Accuracy +10' },
         COR = { 'STORETP',              5,    'Store TP +5' },
         PUP = { 'RERAISE',              1,    'Auto-Reraise' },

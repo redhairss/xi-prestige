@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, 18 jobs.
 
-> Version 0.3.2, tested on XI: Forever Offline v0.5.6, v0.5.7, v0.5.8. Played on a live server since 0.2.0. Back up your world before you turn it on.
+> Version 0.4.0, tested on XI: Forever Offline v0.5.8. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -24,26 +24,79 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 
 | Job | Bonus at Prestige 1 / 2 / 3 / 4 / 5 | Capstone at Prestige 5 |
 |---|---|---|
-| WAR | STR +1/2/3/4/6 | Double Attack +5% |
+| WAR | STR +2/4/6/8/10 | Double Attack +5% |
 | MNK | Max HP +2/4/6/8/10% | Counter +5% |
-| WHM | Cure potency +2/4/6/8/10% | Healing received +10% |
-| BLM | Magic Attack +1/2/4/6/8 | Magic critical hit rate +5% |
+| WHM | Cure potency +2/4/6/8/10%, HP while resting +2/4/6/8/10 | Healing received +10% |
+| BLM | Magic Attack +2/4/6/8/10 | Magic critical hit rate +5% |
 | RDM | Fast Cast +1/2/3/4/5% | Refresh +1 |
 | THF | Evasion +3/6/9/12/15, Treasure Hunter +0/0/1/1/2 | Critical hit rate +3% |
-| PLD | Defense +5/10/15/20/30 | Physical damage taken -5% |
+| PLD | Defense +10/20/30/40/60 | Physical damage taken -5% |
 | DRK | Attack +5/10/15/20/25 | Weapon skill damage +5% |
-| BST | VIT +1/2/3/4/6 | Movement speed +8% |
-| BRD | Magic Evasion +3/6/9/12/15 | Haste +5% |
-| RNG | Ranged Accuracy +3/6/9/12/15 | Critical hit damage +5% |
+| BST | VIT +2/4/6/8/10, Max HP +10/20/30/40/50 | Movement speed +8% |
+| BRD | Magic Evasion +5/10/15/20/25 | Haste +5% |
+| RNG | Ranged Accuracy +3/6/9/12/15, Critical hit rate +1/1/1/2/2% | Critical hit damage +5% |
 | SAM | Store TP +2/4/6/8/10 | Regain: +5 TP every 3 seconds |
-| NIN | Subtle Blow +2/4/6/8/10 | Magic damage taken -5% |
+| NIN | Subtle Blow +2/4/6/8/10, DEX +1/2/3/4/6 | Magic damage taken -5% |
 | DRG | Accuracy +3/6/9/12/15 | Skillchain damage +10% |
-| SMN | Max MP +2/4/6/8/10% | Conserve MP +5 |
-| BLU | INT and MND +1/2/3/4/6 | Magic Accuracy +10 |
+| SMN | Max MP +2/4/6/8/10% | Conserve MP +15 |
+| BLU | INT and MND +2/3/4/6/8 | Magic Accuracy +10 |
 | COR | Experience +2/4/6/8/10% | Store TP +5 |
 | PUP | Regen +1/1/2/2/3 | Auto-Reraise (put back a minute after it's used) |
 
-All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy.
+All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy. (Coming from before 0.4.0: bonuses you never changed get the new numbers by themselves; ones you changed are left alone. To keep the old numbers, add `BONUS_SET = 2,` to your file.)
+
+## Perks
+
+Every rank also gives that job **one perk point**. Put it in one of the job's three perks, up to three points each. With five ranks you can't fill them all, so pick what suits you. Perks work only while you're **on that job**, at any level.
+
+Spend points with `!prestige perks`, or "My perks" at Emeritus. Taking a job's points back costs 200 Battle Marks (free on a server without them). Ranks you already have count.
+
+| Job | Perk (1 / 2 / 3 points) | Perk | Perk |
+|---|---|---|---|
+| WAR | **Berserker**: Double Attack +2/4/6% | **Ironhide**: Physical damage taken -2/4/6% | **Warpath**: Kills give 10/20/30% TP |
+| MNK | **Stone Fists**: Kick Attacks +4/8/12% | **Riposte**: Counter +3/6/9% | **Second Wind**: Kills give back 4/7/10% HP |
+| WHM | **Grace**: Cure potency +4/8/12% | **Quick Prayer**: Cures cast 5/10/15% faster | **Wellspring**: Kills give back 3/5/8% MP |
+| BLM | **Hexfire**: Magic Attack +4/8/12 | **Swift Runes**: Fast Cast +4/7/10% | **Soul Siphon**: Kills give back 4/7/10% MP |
+| RDM | **Duelist**: Double Attack +2/4/6% | **Piercing Mind**: Magic Accuracy +4/8/12 | **Lingering**: Enhancing magic lasts 10/20/30% longer |
+| THF | **Cutthroat**: Critical hit damage +4/8/12% | **Shadowstep**: Evasion +6/12/18 | **Flurry**: Triple Attack +1/2/3% |
+| PLD | **Bulwark**: Shield block rate +4/8/12% | **Vow**: Enmity +5/10/15 | **Last Stand**: Under half HP: damage taken -5/10/15% |
+| DRK | **Reaper**: Kills give back 4/7/10% HP | **Executioner**: Weapon skill damage +4/7/10% | **Bloodrush**: Under half HP: Haste +5/10/15% |
+| BST | **Feral**: Double Attack +2/4/6% | **Alpha**: Charm chance +5/10/15% | **Thick Hide**: Physical damage taken -2/4/6% |
+| BRD | **Encore**: Songs last 10/20/30% longer | **Allegro**: Songs cast 5/10/15% faster | **Showstopper**: Kills give 10/20/30% TP |
+| RNG | **Quickdraw**: Snapshot +4/7/10% | **Double Tap**: Rapid Shot +5/10/15% | **Scavenger**: Recycle +10/20/30% |
+| SAM | **Deathblow**: Weapon skill damage +3/6/9% | **Persistence**: Zanshin +5/10/15% | **Momentum**: Kills give 10/20/30% TP |
+| NIN | **Twin Fangs**: Dual Wield +2/4/6% | **Elementalist**: Ninjutsu Magic Attack +5/10/15 | **Vanish**: Under half HP: Evasion +10/20/30 |
+| DRG | **High Flyer**: Jump attack +6/12/18% | **Impale**: Weapon skill damage +3/6/9% | **Dragon Heart**: Kills give back 4/7/10% HP |
+| SMN | **Pactbound**: Blood Pacts ready 2/4/6 seconds sooner | **Kinship**: Avatar upkeep -1/2/3 MP | **Mana Font**: Kills give back 4/7/10% MP |
+| BLU | **Azure Might**: Magic Attack +4/7/10 | **Savagery**: Double Attack +2/4/6% | **Devour**: Kills give back 4/7/10% MP |
+| COR | **High Roller**: Quick Draw damage +5/10/15% | **Fast Hands**: Snapshot +4/7/10% | **Jackpot**: Kills give 10/20/30% TP |
+| PUP | **Tuned Up**: Automaton melee skill +5/10/15 | **Marksman**: Automaton ranged skill +5/10/15 | **Failsafe**: Under half HP: damage taken -5/10/15% |
+
+## Your rival
+
+While you level a prestiged job back up, someone is hunting you: an adventurer of your own job, gone wrong, with a name and a face that stay the same.
+
+- It comes **twice a run**, somewhere between levels 20 and 35 and again between 50 and 65, while you're hunting outdoors or in a dungeon. Never in towns, battlefields, instances or Dynamis.
+- You're warned first, and it waits for the fight you're in to end.
+- It's one level above you and tougher the more people fight beside you. At half health it does something: hits harder, attacks faster, or heals.
+- **Win:** 75 Battle Marks the first time and 125 the second, and 5% more experience from kills for the rest of the run.
+- **Lose:** it walks away stronger (10% more HP and 5% more damage, up to three times) and tries again later. Beating it then pays 25 marks more for each time it had beaten you, up to three.
+- Changing areas or running far away shakes it off for half an hour. That isn't a loss, unless you were knocked out.
+
+`!prestige rival` shows who it is and the score. The numbers, and an off switch, are in `RIVAL` in the settings.
+
+## Rewards on the way back up
+
+Each run has four milestones. Each one pays Battle Marks once (on a server that has them) and adds a boost for that job. The boosts add up and last until the run is done.
+
+| Level | Battle Marks | Boost for the rest of the run |
+|---|---|---|
+| 15 | 25 | Regen +1, Refresh +1 |
+| 30 | 50 | Accuracy, Ranged Accuracy and Magic Accuracy +5 |
+| 45 | 75 | Attack and Ranged Attack +10, Magic Attack +5 |
+| 60 | 100 | Experience from kills +15% |
+
+If you're in the middle of a run when you update, you get what you've already passed at your next login. `!prestige` shows your boosts and the next reward. Change them in `MILESTONES` in the settings (`{ }` = none).
 
 ## Rates
 
@@ -77,6 +130,8 @@ Mistglass asks the server with `!prestige mg` and reads the answer out of the ch
 - `!prestige history`: when you reached each rank, how long each run took, your best run, and the run you're on
 - `!prestige check`: whether everything Prestige needs is on this server (see **Keeping it working**)
 - `!prestige rewards`: what each job gives
+- `!prestige perks`: your perks, and spending points
+- `!prestige rival`: who is after you, and the score
 - `!prestige page`: open the Mistglass page
 - `!setprestige DRK 2` (GM): puts a rank right, without touching levels or paying anything
 
