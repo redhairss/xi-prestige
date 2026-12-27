@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (26 December 2026)
+
+- **Fixed:** your rival uses special moves. The list of moves it was given isn't one the server knows, so it only had plain hits.
+
 ## 0.4.0 (26 December 2026)
 
 - Supports Forever v0.5.8. On v0.5.6 or v0.5.7, stay on 0.3.2.

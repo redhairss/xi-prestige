@@ -311,4 +311,11 @@ ok(X.paused and X.paused:find('xi.effect', 1, true), 'a need missing: paused')
 local z = entity(1, 74, 'Paused'); z.jobs = { [8] = 75 }; ok(not X.start(z, 8, 0) and heard(z, 'Prestige is paused') and not z.vars.PRESTIGE_DRK, 'paused: no prestige')
 z.said = {}; cmds.prestige.onTrigger(z, 'check'); ok(heard(z, 'Paused: xi.effect is missing'), 'check names it')
 X.paused, X.problems = nil, {}
+-- the rival's moves are in a list the server reads (data/mob_skill_lists.yaml; the old sql table is not read any more)
+do
+    local src = io.open('mod/files/prestige/lua/prestige.lua'):read('*a'); local list = src:match('local BODY = {[^}]*skills = (%d+)')
+    local here, found = false, {}
+    for l in io.lines(SV .. '/data/mob_skill_lists.yaml') do local id = l:match('^%s+id:%s*(%d+)'); if id then here = id == list elseif here then local s = l:match('^%s+%- ([%w_]+)'); if s then found[s] = true end end end
+    for _, s in ipairs({ 'grim_halo', 'netherspikes', 'dancing_chains' }) do ok(found[s], 'the rival has ' .. s .. ' in list ' .. tostring(list)) end
+end
 io.write('ALL PASSED: ', n, ' checks\n')

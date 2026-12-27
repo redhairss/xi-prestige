@@ -184,7 +184,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.4.0'
+X.VERSION = '0.4.1'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -1111,7 +1111,7 @@ local RIVALS = {
     NIN = { 'Shirazu',   2, 15, 'quick' }, DRG = { 'Vireaux',  4, 1,  'rage' },  SMN = { 'Pippolo',   6, 7,  'mend' },
     BLU = { 'Rashiid',   1, 6,  'rage' },  COR = { 'Jacquard', 1, 12, 'quick' }, PUP = { 'Mimikko',   6, 9,  'rage' },
 }
-local BODY = { group = 3738, zone = 86, skills = 2099 }   -- a plain fighter (mob_groups), with the Fomors' moves
+local BODY = { group = 3738, zone = 86, skills = 115 }    -- a plain fighter (mob_groups), with the Fomors' moves (data/mob_skill_lists.yaml)
 local MOVES = { 248, 249, 252 }                           -- Grim Halo, Netherspikes, Dancing Chains
 local PLAIN_LOOK = '0x01000504971028209730974097506C6100703E80'
 local FAR, LOOK_EVERY = 60, 3
