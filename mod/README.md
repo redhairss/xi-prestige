@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, 18 jobs.
 
-> Version 0.4.2, tested on XI: Forever Offline v0.5.8, v0.5.9. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.4.3, tested on XI: Forever Offline v0.5.8, v0.5.9. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -83,7 +83,9 @@ While you level a prestiged job back up, someone is hunting you: an adventurer o
 - **Lose:** it walks away stronger (10% more HP and 5% more damage, up to three times) and tries again later. Beating it then pays 25 marks more for each time it had beaten you, up to three.
 - Changing areas or running far away shakes it off for half an hour. That isn't a loss, unless you were knocked out.
 
-`!prestige rival` shows who it is and the score. The numbers, and an off switch, are in `RIVAL` in the settings.
+`!prestige rival` shows who it is and the score.
+
+**Don't want a rival?** Type `!prestige rival off`. It stays off for your character, on every job, until you type `!prestige rival on`. Without it you don't get its marks and experience, and everything else works the same. Turning it off in the middle of a fight sends it away, but if you're already knocked out, that fight counts as lost. To turn rivals off for the whole server, set `ON = false` under `RIVAL` in the settings; its numbers are there too.
 
 ## Rewards on the way back up
 
@@ -132,6 +134,7 @@ Mistglass asks the server with `!prestige mg` and reads the answer out of the ch
 - `!prestige rewards`: what each job gives
 - `!prestige perks`: your perks, and spending points
 - `!prestige rival`: who is after you, and the score
+- `!prestige rival off` / `!prestige rival on`: turns your rival off or on
 - `!prestige page`: open the Mistglass page
 - `!setprestige DRK 2` (GM): puts a rank right, without touching levels or paying anything
 

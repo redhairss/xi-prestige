@@ -286,6 +286,18 @@ v.vars.PRESTIGE_DRK_RVT = 0; hunt(); step(); b = SPAWN[6]; b.dead = true; b.ears
 v.said = {}; cmds.prestige.onTrigger(v, 'rival'); ok(heard(v, 'Your rival on DRK is Mordrake. All rivals: you won 2, they won 2.') and heard(v, 'You beat it for good this run'), 'the score')
 v.jobs[8] = 75; xi.player.onPlayerLevelUp(v); ok(v.mods[M.EXP_BONUS] == 0, 'the run is over: so is its boost'); hunt(); ok(not X.rivals[95], 'no run, no rival')
 v.jobs[6], v.jobs[1] = 75, 75; ok(X.start(v, 8, 1) and X.rivalWins(v, 8) == 0, 'a new run, a new hunt'); S.RIVAL.ON = false; v.jobs[8] = 60; v.vars.PRESTIGE_DRK_RVT = 0; TIMERS = {}; hunt(); ok(not X.rivals[95], 'turned off'); S.RIVAL.ON = true
+-- the player's own switch
+v.jobs[8] = 60; v.vars.PRESTIGE_DRK_RVT = 0; X.rivals = {}; TIMERS = {}; v.dead = false; v.said = {}; cmds.prestige.onTrigger(v, 'rival', 'OFF'); ok(v.vars.PRESTIGE_RIVAL_OFF == 1 and heard(v, 'Your rival is OFF'), 'switched off'); hunt(); ok(not X.rivals[95] and #TIMERS == 0, 'off: it does not come')
+v.said = {}; cmds.prestige.onTrigger(v, 'rival'); ok(heard(v, 'It is turned off'), 'and it says so'); v.said = {}; cmds.prestige.onTrigger(v, 'rival', 'on'); ok(v.vars.PRESTIGE_RIVAL_OFF == 0 and heard(v, 'Your rival is ON'), 'back on')
+do
+    local n = #SPAWN; hunt(); ok(X.rivals[95] and #TIMERS == 1, 'on: it comes again'); cmds.prestige.onTrigger(v, 'rival', 'off'); step(); ok(#SPAWN == n and not X.rivals[95], 'off during the warning: it never arrives')
+    cmds.prestige.onTrigger(v, 'rival', 'on'); v.vars.PRESTIGE_DRK_RVT = 0; hunt(); cmds.prestige.onTrigger(v, 'rival', 'off'); cmds.prestige.onTrigger(v, 'rival', 'on'); hunt(); step(); ok(#SPAWN == n + 1, 'off and on during the warning: only one comes')
+    local lost, won, gone = v.vars.PRESTIGE_RIVAL_LOST, v.vars.PRESTIGE_RIVAL_WON, #GONE; v.said = {}; cmds.prestige.onTrigger(v, 'rival', 'off')
+    ok(#GONE == gone + 1 and GONE[#GONE] == SPAWN[#SPAWN].id and not X.rivals[95] and heard(v, 'turns around and leaves') and v.vars.PRESTIGE_RIVAL_LOST == lost and v.vars.PRESTIGE_RIVAL_WON == won, 'off in a fight: it leaves, nobody wins'); step(3); ok(#GONE == gone + 1, 'once')
+    cmds.prestige.onTrigger(v, 'rival', 'on'); v.vars.PRESTIGE_DRK_RVT = 0; TIMERS = {}; hunt(); step(); v.dead = true; cmds.prestige.onTrigger(v, 'rival', 'off'); ok(v.vars.PRESTIGE_RIVAL_LOST == lost + 1 and not X.rivals[95], 'off while knocked out: still lost'); v.dead = false
+    S.RIVAL.ON = false; v.said = {}; cmds.prestige.onTrigger(v, 'rival', 'on'); ok(heard(v, 'whole server') and v.vars.PRESTIGE_RIVAL_OFF == 1, 'the server setting comes first'); S.RIVAL.ON = true
+    cmds.prestige.onTrigger(v, 'rival', 'on'); v.vars.PRESTIGE_DRK_RVT = 0; v.vars.PRESTIGE_DRK_RVL = 0; X.rivals = {}; TIMERS = {}; v.said = {}; cmds.prestige.onTrigger(v, ''); ok(heard(v, '!prestige rival off'), 'the list names it')
+end
 for _, style in pairs({ 1, 3, 4, 6, 7, 18 }) do v.mjob = style; v.jobs[style] = 40; v.vars['PRESTIGE_' .. ({ [1] = 'WAR', [3] = 'WHM', [4] = 'BLM', [6] = 'THF', [7] = 'PLD', [18] = 'PUP' })[style]] = 1; TIMERS = {}; local bb, f = X.spawnRival(v); ok(bb, 'every kind'); bb.hpp = 40; step(2); ok(f.tricked, 'trick of ' .. bb.name); X.rivals = {} end
 TIMERS = {}; math.random = REAL_RANDOM
 -- a settings file from 0.3: untouched bonuses become the new ones, changed ones stay

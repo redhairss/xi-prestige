@@ -97,7 +97,7 @@ return {
 
     -- The rival: an adventurer of your own job, gone wrong, who comes for you while you level a prestiged job back up.
     RIVAL = {
-        ON     = true,
+        ON     = true,                         -- false: no rivals for anyone (each player has a switch too: !prestige rival off)
         LEVELS = { { 20, 35 }, { 50, 65 } },   -- one visit in each of these, at a level picked at random
         CHANCE = 6,                            -- once it is due: 1 in this many kills worth experience brings it
         WARN   = 15,                           -- seconds between its warning and its arrival (it waits for your fight to end)

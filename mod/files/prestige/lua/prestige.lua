@@ -12,7 +12,7 @@
 -- (seconds, +1) a run started at, PRESTIGE_<JOB>_T<rank> = how long the run after that rank took, PRESTIGE_<JOB>_BEST =
 -- the fastest, PRESTIGE_<JOB>_DONE = the rank whose run is finished,
 -- PRESTIGE_<JOB>_PERKS = points in its three perks (three digits), PRESTIGE_<JOB>_RVW / _RVAT / _RVL = the rival's defeats
--- this run, when it is due, and how often it beat you since; PRESTIGE_RIVAL_WON / _LOST = the score of all time.
+-- this run, when it is due, and how often it beat you since; PRESTIGE_RIVAL_WON / _LOST = the score of all time, PRESTIGE_RIVAL_OFF = 1: turned off by the player.
 -- PRESTIGE_<JOB>_MS = the last milestone reached (rank * 1000 + level). !prestige history shows them; Mistglass gets them as H lines.
 --
 -- Self-check (0.3.0): at server start and at the first log in, everything this relies on is looked for. Anything
@@ -184,7 +184,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.4.2'
+X.VERSION = '0.4.3'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -1119,6 +1119,11 @@ local FAR, LOOK_EVERY = 60, 3
 
 X.rivals = X.rivals or {}   -- [character id] = the fight going on: { id = mob id, ... }, or { coming = true }
 
+-- each player's own switch: !prestige rival off
+X.rivalOff = function(player)
+    return player:getCharVar('PRESTIGE_RIVAL_OFF') == 1
+end
+
 X.rivalName = function(job)
     return RIVALS[JOBS[job]][1]
 end
@@ -1475,7 +1480,7 @@ local function approach(player, job, tries)
     local id = player:getID()
     player:timer((tries == 0 and S.RIVAL.WARN or 5) * 1000, function(p)
         local ok, err = pcall(function()
-            local gone = p:getMainJob() ~= job or not X.running(p) or not p:isAlive() or not rivalGround(p) or tries > 24
+            local gone = X.rivalOff(p) or p:getMainJob() ~= job or not X.running(p) or not p:isAlive() or not rivalGround(p) or tries > 24
             if not gone and p:isEngaged() then
                 approach(p, job, tries + 1)
                 return
@@ -1496,7 +1501,7 @@ end
 -- after a kill worth experience: is it due, and is this the one?
 X.maybeRival = function(player)
     local job, id = player:getMainJob(), player:getID()
-    if S.RIVAL.ON == false or not X.running(player) then
+    if S.RIVAL.ON == false or X.rivalOff(player) or not X.running(player) then
         return false
     end
 
@@ -1552,8 +1557,13 @@ X.showRival = function(player)
 
     tell(player, string.format('Your rival on %s is %s. All rivals: you won %d, they won %d.', JOBS[job], X.rivalName(job),
         player:getCharVar('PRESTIGE_RIVAL_WON'), player:getCharVar('PRESTIGE_RIVAL_LOST')))
+    if X.rivalOff(player) then
+        tell(player, 'It is turned off and leaves you alone. !prestige rival on brings it back.')
+        return
+    end
+
     if not X.running(player) then
-        tell(player, 'It only hunts you while you level a prestiged job back up.')
+        tell(player, 'It only hunts you while you level a prestiged job back up. !prestige rival off turns it off.')
         return
     end
 
@@ -1569,6 +1579,38 @@ X.showRival = function(player)
         tell(player, string.format('It beat you %d time%s since your last win, and grew stronger. Beat it for %d more marks.', losses, losses == 1 and '' or 's',
             math.min(losses, S.RIVAL.GROWS.MOST) * S.RIVAL.REVENGE))
     end
+end
+
+-- !prestige rival on / off. It is kept for the character, on every job and in every run.
+X.switchRival = function(player, on)
+    if S.RIVAL.ON == false then
+        tell(player, 'Rivals are turned off for this whole server, in the Prestige settings.')
+        return
+    end
+
+    if on then
+        player:setCharVar('PRESTIGE_RIVAL_OFF', 0)
+        tell(player, 'Your rival is ON. It hunts you while you level a prestiged job back up.')
+        return
+    end
+
+    player:setCharVar('PRESTIGE_RIVAL_OFF', 1)
+    -- (one that is only on its way sees the switch when it gets here)
+    local fight = X.rivals[player:getID()]
+    if fight and fight.id and not fight.over then
+        fight.over = true
+        if fight.down > 0 or not player:isAlive() then
+            rivalWon(player, fight)   -- (it already had you)
+        else
+            putOff(player, fight.job, minutes(S.RIVAL.BACK))
+            tell(player, string.format('%s turns around and leaves.', fight.name))
+        end
+
+        removeRival(fight)
+        X.rivals[player:getID()] = nil
+    end
+
+    tell(player, 'Your rival is OFF: it won\'t come for you, and you don\'t get its rewards. !prestige rival on brings it back.')
 end
 
 -----------------------------------
@@ -1863,9 +1905,9 @@ end
 X.menu = npcMenu
 
 xi.module.registerCommand('prestige', {
-    cmdprops = { permission = 0, parameters = 's' },
-    onTrigger = function(player, what)
-        what = string.lower(what or '')
+    cmdprops = { permission = 0, parameters = 'ss' },
+    onTrigger = function(player, what, how)
+        what, how = string.lower(what or ''), string.lower(how or '')
         if what == 'bonuses' then
             showBonuses(player)
         elseif what == 'rewards' then
@@ -1873,7 +1915,11 @@ xi.module.registerCommand('prestige', {
         elseif what == 'perks' or what == 'perk' then
             perkMenu(player)
         elseif what == 'rival' then
-            X.showRival(player)
+            if how == 'on' or how == 'off' then
+                X.switchRival(player, how == 'on')
+            else
+                X.showRival(player)
+            end
         elseif what == 'history' then
             showHistory(player)
         elseif what == 'check' then
@@ -1893,6 +1939,7 @@ xi.module.registerCommand('prestige', {
             showStatus(player)
             tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
             tell(player, '!prestige perks: spend your perk points.   !prestige rival: who is after you, and the score.')
+            tell(player, '!prestige rival off (or on): turns your rival off or on.   !prestige page: the Mistglass page.   !prestige check: is everything working?')
         end
     end,
 })

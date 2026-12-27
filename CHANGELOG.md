@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 (27 December 2026)
+
+- **New: turn your rival off.** `!prestige rival off`, and `!prestige rival on` to bring it back. It's kept for your character, on every job. In co-op everyone has their own switch.
+- `!prestige` lists all the commands.
+
 ## 0.4.2 (27 December 2026)
 
 - **Works on Forever v0.5.9.** That version makes monsters in a new way, so your rival wouldn't have appeared on it. Still works on v0.5.8.
