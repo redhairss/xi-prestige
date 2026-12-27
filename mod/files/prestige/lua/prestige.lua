@@ -184,7 +184,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.4.3'
+X.VERSION = '0.4.4'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -1933,13 +1933,19 @@ xi.module.registerCommand('prestige', {
         elseif what == 'mg' or what == 'mgfull' then
             X.sendData(player, what == 'mgfull')
         elseif what == 'page' then
-            X.sendData(player, true)
-            mg(player, 'OPEN')
+            -- (only Mistglass can read the page's data, and it has asked for it before: everyone else gets plain text)
+            if player:getLocalVar('PRESTIGE_MG') ~= 0 then
+                X.sendData(player, true)
+                mg(player, 'OPEN')
+            else
+                showStatus(player)
+                tell(player, 'The full page needs the Mistglass add-on. If you have it, type /mist prestige once.')
+            end
         else
             showStatus(player)
             tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
             tell(player, '!prestige perks: spend your perk points.   !prestige rival: who is after you, and the score.')
-            tell(player, '!prestige rival off (or on): turns your rival off or on.   !prestige page: the Mistglass page.   !prestige check: is everything working?')
+            tell(player, '!prestige rival off (or on): turns your rival off or on.   !prestige page: the full page (with Mistglass).   !prestige check: is everything working?')
         end
     end,
 })

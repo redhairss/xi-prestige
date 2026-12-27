@@ -121,6 +121,7 @@ xi.module.registry = {}; p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(heard
 local nomarks = entity(1, 78, 'NoMarks'); nomarks.jobs = { [8] = 75 }; nomarks.vars.XIFO_BATTLE_MARKS = 0; ok(xi.prestige.start(nomarks, 8, 0) and nomarks.vars.XIFO_BATTLE_MARKS == 0 and not heard(nomarks, 'Battle Marks'), 'no marks paid')
 xi.module.registry = { { name = 'battle_marks', enabled = true } }
 p.said = {}; cmds.prestige.onTrigger(p, 'page'); ok(heard(p, '[MG:P]OPEN'), 'the page')
+p.loc.PRESTIGE_MG = 0; p.said = {}; cmds.prestige.onTrigger(p, 'page'); ok(not heard(p, '[MG:P]') and heard(p, 'All jobs:') and heard(p, 'needs the Mistglass add-on') and p.loc.PRESTIGE_MG == 0, 'the page without Mistglass: only text'); p.loc.PRESTIGE_MG = 1
 local stranger = entity(1, 77, 'Stranger'); stranger.jobs = { [8] = 75 }; xi.prestige.start(stranger, 8, 0); for _, t in ipairs(stranger.said) do ok(not t:find('[MG:P]', 1, true), 'nothing for who never asked') end
 p.said = {}; cmds.setprestige.onTrigger(p, 'XXX', 2); cmds.setprestige.onTrigger(p, 'DRK', 6); ok(p.vars.PRESTIGE_DRK == 1 and #p.said == 2, 'bad GM input')
 -- exp: the server's real formula, then a quarter of it on a 20x server at 5x

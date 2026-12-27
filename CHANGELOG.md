@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4 (27 December 2026)
+
+- **Fixed:** `!prestige page` without the Mistglass add-on filled your chat with raw data. Now it shows where your job stands, as text.
+
 ## 0.4.3 (27 December 2026)
 
 - **New: turn your rival off.** `!prestige rival off`, and `!prestige rival on` to bring it back. It's kept for your character, on every job. In co-op everyone has their own switch.
