@@ -137,7 +137,24 @@ Mistglass asks the server with `!prestige mg` and reads the answer out of the ch
 
 ## Install
 
-In the launcher, with the game closed: **OPTIONS > Mods > Add from GitHub...**, type `redhairss/xi-prestige`, and press OK. It downloads the newest release for your Forever version, checks it, installs it and turns it on. (Or download the zip from [Releases](https://github.com/redhairss/xi-prestige/releases/latest) and use **Add a mod...**.)
+Close the game first. Both ways use the launcher, so there are no files to copy by hand.
+
+**Way 1: from GitHub (easiest)**
+
+1. In the launcher, open **OPTIONS > Mods**.
+2. Press **Add from GitHub...**
+3. Type `redhairss/xi-prestige` and press OK. The launcher downloads the newest release for your Forever version, checks it, installs it and turns it on.
+4. Press **PLAY**.
+
+**Way 2: with the zip**
+
+1. Download the `prestige-...zip` file from [Releases](https://github.com/redhairss/xi-prestige/releases/latest). Don't unzip it.
+2. In the launcher, open **OPTIONS > Mods**, press **Add a mod...** and pick the zip.
+3. When it asks "Turn it on now?", answer **No**.
+4. Find Prestige in the list, press **Turn on**, and say yes to its install script.
+5. Press **PLAY**.
+
+If you answered Yes in step 3, the launcher says it's on but hasn't installed it yet. Press **Reapply** on Prestige to finish.
 
 **Updates** come the same way: **Check for mod updates** on the Mods page. After a Forever update that Prestige doesn't list yet, the launcher sets it aside; once a release here supports your version, it goes back in at PLAY. Your ranks are kept the whole time.
 
