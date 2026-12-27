@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 (27 December 2026)
+
+- **Works on Forever v0.5.9.** That version makes monsters in a new way, so your rival wouldn't have appeared on it. Still works on v0.5.8.
+- Nothing else changed.
+
 ## 0.4.1 (26 December 2026)
 
 - **Fixed:** your rival uses special moves. The list of moves it was given isn't one the server knows, so it only had plain hits.

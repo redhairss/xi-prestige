@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, 18 jobs.
 
-> Version 0.4.1, tested on XI: Forever Offline v0.5.8. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.4.2, tested on XI: Forever Offline v0.5.8, v0.5.9. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
