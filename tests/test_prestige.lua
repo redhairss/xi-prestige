@@ -67,8 +67,8 @@ ok(applied == 5, 'five overrides'); xi.server.onServerStart()
 ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -96, 'the NPC stands in Upper Jeuno')
 for _, l in ipairs(LOG) do ok(not l:find('no stat', 1, true), l) end
 -- settings make sense: 18 jobs, five steps each, never going down
-local jobs = 0; for name, list in pairs(S.BONUSES) do jobs = jobs + 1; ok(xi.job[name] and xi.job[name] <= 18, name); for _, b in ipairs(list) do ok(xi.mod[b[1]] and #b[3] == 5, name .. ' ' .. b[1]); for i = 2, 5 do ok(b[3][i] >= b[3][i - 1], name) end end end
-ok(jobs == 18, '18 jobs')
+local jobs = 0; for name, list in pairs(S.BONUSES) do jobs = jobs + 1; ok(xi.job[name] and xi.job[name] <= 22, name); for _, b in ipairs(list) do ok(xi.mod[b[1]] and #b[3] == 5, name .. ' ' .. b[1]); for i = 2, 5 do ok(b[3][i] >= b[3][i - 1], name) end end end
+ok(jobs == 22, '22 jobs')
 
 local p = entity(1, 10, 'Tester'); local M = xi.mod
 p.jobs = { [8] = 75, [1] = 75 }
@@ -242,10 +242,10 @@ k.dead = true; X.onKill(prey, k); ok(k.gotHP == 4, 'not while down'); k.dead = n
 k.vars.PRESTIGE_DRK_PERKS = 33; ok(X.perks(k, 8)[2] == 0 and X.perks(k, 8)[3] == 0, 'more points than ranks: none count'); k.vars.PRESTIGE_DRK_PERKS = 0
 k.vars.PRESTIGE_DRK = 5; for _ = 1, 3 do ok(X.choosePerk(k, 8, 1), 'a point') end; ok(not X.choosePerk(k, 8, 1) and heard(k, 'Reaper is already full'), 'three at most'); X.choosePerk(k, 8, 2); X.choosePerk(k, 8, 2); ok(k.vars.PRESTIGE_DRK_PERKS == 320 and select(2, X.perks(k, 8)) == 0, 'five points')
 k.gotHP = 0; X.onKill(prey, k); ok(k.gotHP == 10, 'Reaper 3')
-local np = 0; for name, list in pairs(S.PERKS) do np = np + 1; ok(xi.job[name] and #list == 3, name); for _, pk in ipairs(list) do local st = pk[2]:gsub('^LOW:', ''); ok(#pk[3] == 3 and (xi.mod[st] or st:find('^KILL_[HMT]P$')) and #pk[1] <= 14, name .. ' ' .. pk[1]); for i = 1, 3 do ok(string.format(pk[4], (pk[5] or pk[3])[i]) and (pk[5] or pk[3])[i] > 0, 'text') end end end; ok(np == 18, 'perks for 18 jobs')
+local np = 0; for name, list in pairs(S.PERKS) do np = np + 1; ok(xi.job[name] and #list == 3, name); for _, pk in ipairs(list) do local st = pk[2]:gsub('^LOW:', ''); ok(#pk[3] == 3 and (xi.mod[st] or st:find('^KILL_[HMT]P$')) and #pk[1] <= 14, name .. ' ' .. pk[1]); for i = 1, 3 do ok(string.format(pk[4], (pk[5] or pk[3])[i]) and (pk[5] or pk[3])[i] > 0, 'text') end end end; ok(np == 22, 'perks for 22 jobs')
 -- menus are short enough for the game (150 bytes in all; a choice comes back with its title in 127, name and wrapping included)
-for _, j in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' }) do
-    k.mjob = xi.job[j]; k.vars['PRESTIGE_' .. j] = 5; k.vars['PRESTIGE_' .. j .. '_PERKS'] = 111
+for _, j in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }) do
+    xi.settings.main.ENABLE_SCH_DNC, xi.settings.main.ENABLE_GEO_RUN = xi.job[j] > 18, xi.job[j] > 18; k.mjob = xi.job[j]; k.vars['PRESTIGE_' .. j] = 5; k.vars['PRESTIGE_' .. j .. '_PERKS'] = 111
     for _, open in ipairs({ function() cmds.prestige.onTrigger(k, 'perks') end, function() X.menu(k) end, function() X.menu(k); pick(k, 'More') end }) do
         open(); local bytes, long = #k.menu.title + 2, 0; for _, o in ipairs(k.menu.options) do bytes = bytes + #o[1] + 2; long = math.max(long, #o[1]) end
         ok(bytes <= 150 and #k.menu.title + long <= 127 - 31 - 15, j .. ' menu ' .. bytes)
@@ -330,5 +330,41 @@ do
     local here, found = false, {}
     for l in io.lines(SV .. '/data/mob_skill_lists.yaml') do local id = l:match('^%s+id:%s*(%d+)'); if id then here = id == list elseif here then local s = l:match('^%s+%- ([%w_]+)'); if s then found[s] = true end end end
     for _, s in ipairs({ 'grim_halo', 'netherspikes', 'dancing_chains' }) do ok(found[s], 'the rival has ' .. s .. ' in list ' .. tostring(list)) end
+end
+-- 0.5.0: the four optional jobs (Forever v0.5.10). The tests above ran with both switches off: nothing of them may show there
+do
+    local main, X = xi.settings.main, xi.prestige
+    main.ENABLE_SCH_DNC, main.ENABLE_GEO_RUN = nil, nil
+    local four = { DNC = 19, SCH = 20, GEO = 21, RUN = 22 }
+    local o = entity(1, 300, 'Optional'); o.hpp = 100; o.getHPP = function() return 100 end
+    local function all(cmd, arg) o.said = {}; cmds.prestige.onTrigger(o, cmd, arg); run(); return table.concat(o.said, '\n') end
+    o.jobs = { [8] = 75, [19] = 75, [20] = 75, [21] = 75, [22] = 75 }; o.vars.PRESTIGE_DNC, o.vars.PRESTIGE_RUN = 5, 5
+    X.refresh(o); ok(next(o.mods) == nil, 'switched off: their bonuses rest'); ok(X.prestiged(o) == 0, 'and they are not counted')
+    o.mjob = 19; ok(tostring(X.refusal(o)):find('can\'t be prestiged', 1, true), 'nor prestiged'); o.mjob = 8
+    ok(not all('rewards'):find('DNC', 1, true) and all('mg'):match('%[MG:P%]R|1|([%d,-]+)|') == '0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0', 'only the 18 are told')
+    o.said = {}; cmds.setprestige.onTrigger(o, 'SCH', 2); ok(not o.vars.PRESTIGE_SCH, 'a GM can\'t rank a closed job')
+    -- only Geomancer and Rune Fencer: Dancer and Scholar are a gap (-1)
+    main.ENABLE_GEO_RUN = 1; X.refresh(o); ok(o.mods[xi.mod.STATUS_MEVA] == 25 and o.mods[xi.mod.INQUARTATA] == 3 and not o.mods[xi.mod.AGI], 'RUN counts, DNC not')
+    local r = all('mg'); ok(r:find('|0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,5|', 1, true) and r:find(',-1,-1,75,75|', 1, true), 'the gap is marked: ' .. r)
+    main.ENABLE_SCH_DNC = true; X.refresh(o); ok(o.mods[xi.mod.AGI] == 10 and o.mods[xi.mod.CHR] == 10 and o.mods[xi.mod.CONSERVE_TP] == 10, 'DNC counts')
+    local full = all('mgfull'); for name in pairs(four) do ok(full:find('[MG:P]J|' .. name, 1, true) and full:find('[MG:P]C|' .. name, 1, true), 'told: ' .. name) end
+    ok(all('rewards'):find('RUN: Resist harmful effects +5/10/15/20/25; at 5: Parry rate +3%', 1, true), 'the reward list'); ok(all('bonuses'):find('DNC capstone: Conserve TP +10', 1, true), 'your bonuses')
+    -- the whole way: every one is prestiged, spends a point, gets its milestones and meets its rival; every command works
+    local HAVE_ZONE, looks = GetZone, {}
+    for name, job in pairs(four) do
+        local v = entity(1, 300 + job, name); v.mjob = job; v.jobs = { [job] = 75 }; v.getHPP = function() return 100 end
+        ok(X.refusal(v) == nil, name .. ' can be prestiged'); local pv = table.concat(X.preview(v), ' / '); ok(pv:find('300 Battle Marks', 1, true), pv); ok(X.start(v, job, 0), name)
+        ok(v.vars['PRESTIGE_' .. name] == 1 and v.jobs[job] == 1 and X.running(v) and next(v.mods), name .. ' is on its run'); ok(X.choosePerk(v, job, 1), 'a perk for ' .. name)
+        v.jobs[job] = 40; xi.player.onGameIn(v); run(); ok(X.milestone(v, job) == 30, 'milestones of ' .. name); ok(X.rivalName(job) and X.rivalDue(v), 'a rival for ' .. name)
+        for _, c in ipairs({ '', 'perks', 'rival', 'history', 'rewards', 'bonuses', 'mg', 'mgfull', 'page', 'check' }) do v.said = {}; cmds.prestige.onTrigger(v, c); run(); v.menu = nil end
+        PLACED.onTrigger(v); v.menu = nil; v.jobs[job] = 75; X.levelUp(v); run(); ok(heard(v, name .. ' is back to 75') and X.finished(v, job), name .. ' finished its run')
+    end
+    main.ENABLE_GEO_RUN, main.ENABLE_SCH_DNC = nil, nil
+    -- settings files from before: the four are added, an owner's empty perk list stays off, and a file at 3 is used as written
+    local function load(change) local f = dofile(LUA .. 'prestige_settings.lua'); for name in pairs(four) do f.BONUSES[name], f.CAPSTONES[name], f.PERKS[name] = nil, nil, nil end; f.BONUS_SET = 2; change(f)
+        package.loaded['modules/prestige/lua/prestige_settings'] = f; dofile(LUA .. 'prestige.lua'); return f end
+    local f = load(function() end); for name in pairs(four) do ok(eq(f.BONUSES[name], S.BONUSES[name]) and eq(f.CAPSTONES[name], S.CAPSTONES[name]) and eq(f.PERKS[name], S.PERKS[name]) and f.BONUSES[name] and f.PERKS[name], 'added to an old file: ' .. name) end
+    f = load(function(t) t.PERKS = {}; t.BONUSES.DNC = { { 'STR', 'STR +%d', { 1, 1, 1, 1, 1 } } } end); ok(next(f.PERKS) == nil and f.BONUSES.DNC[1][1] == 'STR', 'perks turned off stay off, an own bonus stays')
+    f = load(function(t) t.BONUS_SET = 3 end); ok(f.BONUSES.DNC == nil, 'at 3 the file is used as written')
 end
 io.write('ALL PASSED: ', n, ' checks\n')

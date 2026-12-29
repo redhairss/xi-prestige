@@ -29,9 +29,35 @@ require('modules/module_utils')
 local m = Module:new('prestige')
 local S = require('modules/prestige/lua/prestige_settings')
 
-local JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' }
+local JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP',
+    'DNC', 'SCH', 'GEO', 'RUN' }
 local JOB_TITLES = { 'WARRIOR', 'MONK', 'WHITE_MAGE', 'BLACK_MAGE', 'RED_MAGE', 'THIEF', 'PALADIN', 'DARK_KNIGHT', 'BEASTMASTER', 'BARD',
-    'RANGER', 'SAMURAI', 'NINJA', 'DRAGOON', 'SUMMONER', 'BLUE_MAGE', 'CORSAIR', 'PUPPETMASTER' }
+    'RANGER', 'SAMURAI', 'NINJA', 'DRAGOON', 'SUMMONER', 'BLUE_MAGE', 'CORSAIR', 'PUPPETMASTER',
+    'DANCER', 'SCHOLAR', 'GEOMANCER', 'RUNE_FENCER' }
+-- the optional jobs (Forever v0.5.10): each pair is a switch in the launcher. Off, or on an older server, they don't exist
+local SWITCH = { [19] = 'ENABLE_SCH_DNC', [20] = 'ENABLE_SCH_DNC', [21] = 'ENABLE_GEO_RUN', [22] = 'ENABLE_GEO_RUN' }
+local function isOpen(job)
+    if not JOBS[job] then
+        return false
+    elseif not SWITCH[job] then
+        return true
+    end
+
+    local v = xi.settings and xi.settings.main and xi.settings.main[SWITCH[job]]
+    return v == true or (type(v) == 'number' and v ~= 0)
+end
+
+-- the jobs open on this server, in order: { job id, name }
+local function openJobs()
+    local out = {}
+    for job, name in ipairs(JOBS) do
+        if isOpen(job) then
+            out[#out + 1] = { job, name }
+        end
+    end
+
+    return out
+end
 local MAX_RANK = 5
 local NEED = tonumber(S.NEED_LEVEL) or 75
 local STARS = { [0] = '-', '*', '**', '***', '****', '*****' }
@@ -161,6 +187,46 @@ S.PERKS = S.PERKS or {
             { 'Failsafe',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
 }
 
+-- the four optional jobs, for a settings file from before 0.5.0 (the same as in the file). An empty list stays off.
+if (tonumber(S.BONUS_SET) or 1) < 3 then
+    local function add(to, new)
+        for name, v in pairs(next(to) and new or {}) do
+            if to[name] == nil then
+                to[name] = v
+            end
+        end
+    end
+
+    add(S.PERKS, {
+        DNC = { { 'Crowd Pleaser', 'WALTZ_POTENCY',          { 5, 10, 15 },          'Waltzes heal %d%% more' },
+                { 'Sure Step',     'STEP_ACCURACY',          { 5, 10, 15 },          'Step accuracy +%d' },
+                { 'Ovation',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        SCH = { { 'Long Study',    'HELIX_EFFECT',           { 6, 12, 18 },          'Helix damage +%d' },
+                { 'Kind Light',    'REGEN_BONUS',            { 2, 4, 6 },            'Your Regen spells heal +%d a tick' },
+                { 'Night Reader',  'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        GEO = { { 'Deep Roots',    'INDI_DURATION',          { 30, 60, 90 },         'Indi spells last %d seconds longer' },
+                { 'Earthshaker',   'MATT',                   { 4, 7, 10 },           'Magic Attack +%d' },
+                { 'Ley Line',      'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        RUN = { { 'Lasting Ward',  'VALIANCE_VALLATION_DURATION', { 20, 40, 60 },    'Vallation and Valiance last %d seconds longer' },
+                { 'Blade Wall',    'INQUARTATA',             { 2, 4, 6 },            'Parry rate +%d%%' },
+                { 'Unbroken',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+    })
+    add(S.BONUSES, {
+        DNC = { { 'AGI',             'AGI +%d',                  { 2, 4, 6, 8, 10 } },
+                { 'CHR',             'CHR +%d',                  { 2, 4, 6, 8, 10 } } },
+        SCH = { { 'MPHEAL',          'MP while resting +%d',     { 2, 4, 6, 8, 10 } },
+                { 'SPELLINTERRUPT',  'Spells interrupted %d%% less', { 3, 6, 9, 12, 15 } } },
+        GEO = { { 'MDEF',            'Magic Defense +%d',        { 2, 4, 6, 8, 10 } } },
+        RUN = { { 'STATUS_MEVA',     'Resist harmful effects +%d', { 5, 10, 15, 20, 25 } } },
+    })
+    add(S.CAPSTONES, {
+        DNC = { 'CONSERVE_TP',          10,   'Conserve TP +10' },
+        SCH = { 'MAGIC_BURST_BONUS_CAPPED', 5, 'Magic burst damage +5%' },
+        GEO = { 'ABSORB_DMG_TO_MP',     5,    '5% of damage taken comes back as MP' },
+        RUN = { 'INQUARTATA',           3,    'Parry rate +3%' },
+    })
+end
+
 S.RIVAL = S.RIVAL or {
     ON     = true,
     LEVELS = { { 20, 35 }, { 50, 65 } },
@@ -184,7 +250,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.4.5'
+X.VERSION = '0.5.0'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
@@ -349,7 +415,7 @@ end
 -- ranks and bonuses
 -----------------------------------
 X.rank = function(player, job)
-    local name = JOBS[job]
+    local name = isOpen(job) and JOBS[job]
     return name and math.max(0, math.min(MAX_RANK, tonumber(player:getCharVar('PRESTIGE_' .. name)) or 0)) or 0
 end
 
@@ -369,7 +435,7 @@ end
 local function jobsReady(player)
     local n = 0
     for job = 1, #JOBS do
-        if player:getJobLevel(job) >= NEED or X.rank(player, job) > 0 then
+        if isOpen(job) and (player:getJobLevel(job) >= NEED or X.rank(player, job) > 0) then
             n = n + 1
         end
     end
@@ -404,7 +470,7 @@ end
 -- run records and history
 -----------------------------------
 local function var(name, what)
-    return 'PRESTIGE_' .. name .. '_' .. what
+    return 'PRESTIGE_' .. (name or 'NONE') .. '_' .. what
 end
 
 -- { on = { [rank] = os.time }, took = { [rank] = seconds }, best = seconds or 0, run = seconds so far or nil }
@@ -537,7 +603,7 @@ X.nextHint = function(player)
     local need = tonumber(S.JOBS_NEEDED[rank + 1]) or #JOBS
     local ready, close = {}, {}
     for j = 1, #JOBS do
-        local lv = player:getJobLevel(j)
+        local lv = isOpen(j) and player:getJobLevel(j) or 0
         if lv >= NEED or X.rank(player, j) > 0 then
             ready[#ready + 1] = JOBS[j]
         elseif lv > 1 then
@@ -826,15 +892,18 @@ local function list(t)
     return table.concat(out, ',')
 end
 
+-- (a job after the 18th that is switched off is level -1; with all four off, only the 18 are sent)
 -- R: where everything stands; J: what a job gives (one line per bonus); C: its capstone; OPEN: show the page
 X.sendData = function(player, full)
     local ranks, levels = {}, {}
-    for job = 1, #JOBS do
-        ranks[job], levels[job] = X.rank(player, job), player:getJobLevel(job)
+    local open = openJobs()
+    for job = 1, open[#open][1] do
+        ranks[job], levels[job] = X.rank(player, job), isOpen(job) and player:getJobLevel(job) or -1
     end
 
     if full then
-        for _, name in ipairs(JOBS) do
+        for _, row in ipairs(open) do
+            local name = row[2]
             for _, b in ipairs(S.BONUSES[name] or {}) do
                 mg(player, string.format('J|%s|%s|%s', name, (b[2]:gsub('|', '/')), list(b[3])))
             end
@@ -848,7 +917,7 @@ X.sendData = function(player, full)
 
     -- H: a prestiged job's record: when each rank came, how long each run took, the best, this run so far
     for job, name in ipairs(JOBS) do
-        if ranks[job] > 0 then
+        if (ranks[job] or 0) > 0 then
             local h = X.history(player, job)
             mg(player, string.format('H|%s|%s|%s|%d|%d', name, list(h.on), list(h.took), h.best, h.run or -1))
         end
@@ -873,7 +942,7 @@ X.refusal = function(player)
     local name, rank = JOBS[job], X.rank(player, job)
     if X.paused then
         return 'Prestige is paused until it is updated for this server version (' .. X.paused .. ').'
-    elseif not name then
+    elseif not name or not isOpen(job) then
         return 'That job can\'t be prestiged here.'
     elseif not S.ALLOW_HARDCORE and (tonumber(player:getCharVar('[HC]Mode')) or 0) > 0 then
         return 'Hardcore, Randomized and Era characters can\'t prestige.'
@@ -1110,7 +1179,11 @@ local RIVALS = {
     BRD = { 'Lysette',   2, 4,  'quick' }, RNG = { 'Vashti',   7, 13, 'quick' }, SAM = { 'Kurogane',  1, 14, 'rage' },
     NIN = { 'Shirazu',   2, 15, 'quick' }, DRG = { 'Vireaux',  4, 1,  'rage' },  SMN = { 'Pippolo',   6, 7,  'mend' },
     BLU = { 'Rashiid',   1, 6,  'rage' },  COR = { 'Jacquard', 1, 12, 'quick' }, PUP = { 'Mimikko',   6, 9,  'rage' },
+    DNC = { 'Sorelle',   4, 13, 'quick' }, SCH = { 'Quillon',  1, 3,  'mend' },  GEO = { 'Tatamo',   5, 6,  'mend' },
+    RUN = { 'Ravanne',   2, 8,  'rage' },
 }
+-- the server has no outfits for the optional jobs' adventurers: whose clothes theirs wear
+local CLOTHES = { DNC = 'THF', SCH = 'BLM', GEO = 'WHM', RUN = 'RDM' }
 -- a plain fighter, with the Fomors' moves (data/mob_skill_lists.yaml). Forever v0.5.9 and newer look it up by template, older ones by group
 local BODY = { group = 3738, zone = 86, template = 'Savage_Hound_Condottiere', skills = 115 }
 local MOVES = { 248, 249, 252 }                           -- Grim Halo, Netherspikes, Dancing Chains
@@ -1404,7 +1477,7 @@ X.spawnRival = function(player)
     local set, level = S.RIVAL, player:getMainLvl() + S.RIVAL.ABOVE
     local look = PLAIN_LOOK
     if xi.crowds and type(xi.crowds.makeLook) == 'function' then
-        local ok, l = pcall(xi.crowds.makeLook, who[2], who[3], name, math.min(75, math.max(10, math.ceil(level / 10) * 10)))
+        local ok, l = pcall(xi.crowds.makeLook, who[2], who[3], CLOTHES[name] or name, math.min(75, math.max(10, math.ceil(level / 10) * 10)))
         look = ok and l or look
     end
 
@@ -1681,7 +1754,8 @@ local function showHistory(player)
 end
 
 local function showRewards(player)
-    for _, name in ipairs(JOBS) do
+    for _, row in ipairs(openJobs()) do
+        local name = row[2]
         local parts = {}
         for _, b in ipairs(S.BONUSES[name] or {}) do
             parts[#parts + 1] = (string.format(b[2], 0):gsub('0', table.concat(b[3], '/'), 1))
@@ -1701,7 +1775,7 @@ local function showStatus(player)
     end
 
     tell(player, string.format('%s: Prestige %d of %d %s   All jobs: %d of %d ranks, %d jobs prestiged, %d of %d stars.', name, rank,
-        MAX_RANK, STARS[rank], total, MAX_RANK * #JOBS, X.prestiged(player), X.stars(player), #S.STARS))
+        MAX_RANK, STARS[rank], total, MAX_RANK * #openJobs(), X.prestiged(player), X.stars(player), #S.STARS))
     if X.running(player) then
         tell(player, string.format('Leveling back up: %d of %d, at %sx experience.', player:getJobLevel(job), NEED,
             tostring(X.runRate(rank))))
@@ -1956,8 +2030,8 @@ xi.module.registerCommand('setprestige', {
     onTrigger = function(player, jobName, rank)
         jobName, rank = string.upper(jobName or ''), tonumber(rank)
         local known = false
-        for _, name in ipairs(JOBS) do
-            known = known or name == jobName
+        for _, row in ipairs(openJobs()) do
+            known = known or row[2] == jobName
         end
 
         if not known or not rank or rank < 0 or rank > MAX_RANK or rank % 1 ~= 0 then

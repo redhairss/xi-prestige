@@ -93,6 +93,19 @@ return {
         PUP = { { 'Tuned Up',      'AUTO_MELEE_SKILL',       { 5, 10, 15 },          'Automaton melee skill +%d' },
                 { 'Marksman',      'AUTO_RANGED_SKILL',      { 5, 10, 15 },          'Automaton ranged skill +%d' },
                 { 'Failsafe',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+        -- (the optional jobs of Forever v0.5.10: they count only while the launcher has them switched on)
+        DNC = { { 'Crowd Pleaser', 'WALTZ_POTENCY',          { 5, 10, 15 },          'Waltzes heal %d%% more' },
+                { 'Sure Step',     'STEP_ACCURACY',          { 5, 10, 15 },          'Step accuracy +%d' },
+                { 'Ovation',       'KILL_TP',                { 100, 200, 300 },      'Kills give %d%% TP', { 10, 20, 30 } } },
+        SCH = { { 'Long Study',    'HELIX_EFFECT',           { 6, 12, 18 },          'Helix damage +%d' },
+                { 'Kind Light',    'REGEN_BONUS',            { 2, 4, 6 },            'Your Regen spells heal +%d a tick' },
+                { 'Night Reader',  'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        GEO = { { 'Deep Roots',    'INDI_DURATION',          { 30, 60, 90 },         'Indi spells last %d seconds longer' },
+                { 'Earthshaker',   'MATT',                   { 4, 7, 10 },           'Magic Attack +%d' },
+                { 'Ley Line',      'KILL_MP',                { 4, 7, 10 },           'Kills give back %d%% MP' } },
+        RUN = { { 'Lasting Ward',  'VALIANCE_VALLATION_DURATION', { 20, 40, 60 },    'Vallation and Valiance last %d seconds longer' },
+                { 'Blade Wall',    'INQUARTATA',             { 2, 4, 6 },            'Parry rate +%d%%' },
+                { 'Unbroken',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
     },
 
     -- The rival: an adventurer of your own job, gone wrong, who comes for you while you level a prestiged job back up.
@@ -117,8 +130,9 @@ return {
     NPC = { name = 'Emeritus', zone = 'UPPER_JEUNO', x = -96.0, y = 0.0, z = 167.5, rot = 128 },
 
     -- Which defaults the bonuses below started from. In a file without this line, bonuses you never changed get the 0.4.0
-    -- numbers; ones you changed are left alone. With it, everything below is used exactly as written.
-    BONUS_SET = 2,
+    -- numbers; ones you changed are left alone. Under 3, the four jobs added in 0.5.0 get their defaults where the file says
+    -- nothing about them. At 3, everything here is used exactly as written.
+    BONUS_SET = 3,
 
     -- What each job's prestige gives, at Prestige 1 to 5. It works on ALL your jobs, always.
     -- { 'the stat (scripts/enum/mod.codegen.lua)', 'how it is shown', { P1, P2, P3, P4, P5 } }
@@ -147,6 +161,12 @@ return {
                 { 'MND',             'MND +%d',                  { 2, 3, 4, 6, 8 } } },
         COR = { { 'EXP_BONUS',       'Experience +%d%%',         { 2, 4, 6, 8, 10 } } },
         PUP = { { 'REGEN',           'Regen +%d',                { 1, 1, 2, 2, 3 } } },
+        DNC = { { 'AGI',             'AGI +%d',                  { 2, 4, 6, 8, 10 } },
+                { 'CHR',             'CHR +%d',                  { 2, 4, 6, 8, 10 } } },
+        SCH = { { 'MPHEAL',          'MP while resting +%d',     { 2, 4, 6, 8, 10 } },
+                { 'SPELLINTERRUPT',  'Spells interrupted %d%% less', { 3, 6, 9, 12, 15 } } },
+        GEO = { { 'MDEF',            'Magic Defense +%d',        { 2, 4, 6, 8, 10 } } },
+        RUN = { { 'STATUS_MEVA',     'Resist harmful effects +%d', { 5, 10, 15, 20, 25 } } },
     },
 
     -- The capstone: one more bonus a job gives at Prestige 5, on every job too.
@@ -171,5 +191,9 @@ return {
         BLU = { 'MACC',                 10,   'Magic Accuracy +10' },
         COR = { 'STORETP',              5,    'Store TP +5' },
         PUP = { 'RERAISE',              1,    'Auto-Reraise' },
+        DNC = { 'CONSERVE_TP',          10,   'Conserve TP +10' },
+        SCH = { 'MAGIC_BURST_BONUS_CAPPED', 5, 'Magic burst damage +5%' },
+        GEO = { 'ABSORB_DMG_TO_MP',     5,    '5% of damage taken comes back as MP' },
+        RUN = { 'INQUARTATA',           3,    'Parry rate +3%' },
     },
 }

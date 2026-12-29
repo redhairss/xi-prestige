@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 (28 December 2026)
+
+- **New: prestige Dancer, Scholar, Geomancer and Rune Fencer**, the optional jobs of Forever v0.5.10. Each has its own bonus, Prestige 5 capstone, three perks and rival. They count only while the launcher has them switched on (RULES > Optional jobs); on older versions nothing changes.
+- The stars by your name are unchanged: five stars still takes 18 prestiged jobs, and the new ones count toward it.
+- Your settings file is kept, and the new jobs work without adding anything to it.
+- The new jobs show on Mistglass's Prestige page from Mistglass 0.29.0. Everything else works with any version.
+
 ## 0.4.5 (28 December 2026)
 
 - Supports Forever v0.5.10. Nothing else changed.

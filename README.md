@@ -1,8 +1,8 @@
 # Prestige for XI: Forever Offline
 
-Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, 18 jobs.
+Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, on all 18 jobs, plus Dancer, Scholar, Geomancer and Rune Fencer when your server has them switched on.
 
-> Version 0.4.5, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.5.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -20,7 +20,7 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 - **A title:** Prestige 1 on a job gives you its "Paragon of ... Excellence" title, and you wear it right away.
 - **News:** the whole server hears about it.
 - **At Prestige 5, the job's capstone:** one more bonus, on every job.
-- **Stars by your name:** one at your first prestiged job, then at 3, 6, 10 and all 18 jobs. Mistglass draws them (below).
+- **Stars by your name:** one at your first prestiged job, then at 3, 6, 10 and 18 jobs. Mistglass draws them (below).
 
 | Job | Bonus at Prestige 1 / 2 / 3 / 4 / 5 | Capstone at Prestige 5 |
 |---|---|---|
@@ -42,6 +42,12 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 | BLU | INT and MND +2/3/4/6/8 | Magic Accuracy +10 |
 | COR | Experience +2/4/6/8/10% | Store TP +5 |
 | PUP | Regen +1/1/2/2/3 | Auto-Reraise (put back a minute after it's used) |
+| DNC* | AGI and CHR +2/4/6/8/10 | Conserve TP +10 |
+| SCH* | MP while resting +2/4/6/8/10, Spells interrupted 3/6/9/12/15% less | Magic burst damage +5% |
+| GEO* | Magic Defense +2/4/6/8/10 | 5% of damage taken comes back as MP |
+| RUN* | Resist harmful effects +5/10/15/20/25 | Parry rate +3% |
+
+\* The optional jobs of Forever v0.5.10 (RULES > Optional jobs in the launcher). They count only while their switch is on. Switch them off and their ranks are kept, but give nothing until they're back on. They have no Paragon title, because the game has none for them.
 
 All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy. (Coming from before 0.4.0: bonuses you never changed get the new numbers by themselves; ones you changed are left alone. To keep the old numbers, add `BONUS_SET = 2,` to your file.)
 
@@ -71,6 +77,10 @@ Spend points with `!prestige perks`, or "My perks" at Emeritus. Taking a job's p
 | BLU | **Azure Might**: Magic Attack +4/7/10 | **Savagery**: Double Attack +2/4/6% | **Devour**: Kills give back 4/7/10% MP |
 | COR | **High Roller**: Quick Draw damage +5/10/15% | **Fast Hands**: Snapshot +4/7/10% | **Jackpot**: Kills give 10/20/30% TP |
 | PUP | **Tuned Up**: Automaton melee skill +5/10/15 | **Marksman**: Automaton ranged skill +5/10/15 | **Failsafe**: Under half HP: damage taken -5/10/15% |
+| DNC | **Crowd Pleaser**: Waltzes heal 5/10/15% more | **Sure Step**: Step accuracy +5/10/15 | **Ovation**: Kills give 10/20/30% TP |
+| SCH | **Long Study**: Helix damage +6/12/18 | **Kind Light**: Your Regen spells heal +2/4/6 a tick | **Night Reader**: Kills give back 4/7/10% MP |
+| GEO | **Deep Roots**: Indi spells last 30/60/90 seconds longer | **Earthshaker**: Magic Attack +4/7/10 | **Ley Line**: Kills give back 4/7/10% MP |
+| RUN | **Lasting Ward**: Vallation and Valiance last 20/40/60 seconds longer | **Blade Wall**: Parry rate +2/4/6% | **Unbroken**: Under half HP: damage taken -5/10/15% |
 
 ## Your rival
 
