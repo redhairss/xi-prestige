@@ -34,12 +34,37 @@ local JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'B
 local JOB_TITLES = { 'WARRIOR', 'MONK', 'WHITE_MAGE', 'BLACK_MAGE', 'RED_MAGE', 'THIEF', 'PALADIN', 'DARK_KNIGHT', 'BEASTMASTER', 'BARD',
     'RANGER', 'SAMURAI', 'NINJA', 'DRAGOON', 'SUMMONER', 'BLUE_MAGE', 'CORSAIR', 'PUPPETMASTER',
     'DANCER', 'SCHOLAR', 'GEOMANCER', 'RUNE_FENCER' }
+-- the Altonis mod adds a job of its own, Time Mage (24; 23 is empty). Only there is xi.job.TIM: looked up each time, as that mod may
+-- load after this one
+local function timeMage()
+    local id = xi.job and tonumber(xi.job.TIM)
+    return id and id > 22 and id or nil
+end
+setmetatable(JOBS, { __index = function(_, job) return job ~= nil and job == timeMage() and 'TIM' or nil end })
+setmetatable(JOB_TITLES, { __index = function(_, job) return job ~= nil and job == timeMage() and 'TIME_MAGE' or nil end })
+
+local function lastJob()
+    return timeMage() or 22
+end
+
+-- every job there is, in order, past the empty number: for job, name in eachJob() do
+local function eachJob()
+    local job, last = 0, lastJob()
+    return function()
+        repeat
+            job = job + 1
+        until JOBS[job] or job > last
+
+        return JOBS[job] and job, JOBS[job]
+    end
+end
+
 -- the optional jobs (Forever v0.5.10): each pair is a switch in the launcher. Off, or on an older server, they don't exist
 local SWITCH = { [19] = 'ENABLE_SCH_DNC', [20] = 'ENABLE_SCH_DNC', [21] = 'ENABLE_GEO_RUN', [22] = 'ENABLE_GEO_RUN' }
 local function isOpen(job)
     if not JOBS[job] then
         return false
-    elseif not SWITCH[job] then
+    elseif not SWITCH[job] or timeMage() then   -- (Altonis opens these four itself and leaves the switches off)
         return true
     end
 
@@ -50,7 +75,7 @@ end
 -- the jobs open on this server, in order: { job id, name }
 local function openJobs()
     local out = {}
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         if isOpen(job) then
             out[#out + 1] = { job, name }
         end
@@ -248,6 +273,21 @@ if (tonumber(S.BONUS_SET) or 1) < 3 then
     })
 end
 
+-- the Time Mage of the Altonis mod, for a settings file from before 0.7.0 (the same as in the file). An empty list stays off.
+if (tonumber(S.BONUS_SET) or 1) < 4 then
+    for list, new in pairs({
+        PERKS     = { { 'Long Moment', 'ENH_MAGIC_DURATION', { 10, 20, 30 }, 'Enhancing magic lasts %d%% longer' },
+                      { 'Quick Hand',  'RAPID_SHOT',         { 5, 10, 15 },  'Rapid Shot +%d%%' },
+                      { 'Double Time', 'DOUBLE_ATTACK',      { 2, 4, 6 },    'Double Attack +%d%%' } },
+        BONUSES   = { { 'MACC', 'Magic Accuracy +%d', { 2, 4, 6, 8, 10 } } },
+        CAPSTONES = { 'SNAPSHOT', 5, 'Snapshot +5%' },
+    }) do
+        if next(S[list]) and S[list].TIM == nil then
+            S[list].TIM = new
+        end
+    end
+end
+
 S.RIVAL = S.RIVAL or {
     ON     = true,
     LEVELS = { { 20, 35 }, { 50, 65 } },
@@ -271,7 +311,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.6.0'
+X.VERSION = '0.7.0'
 
 -- the Artifact armor our own AF Exchange sells
 local AF = {}
@@ -476,7 +516,7 @@ end
 
 local function jobsReady(player)
     local n = 0
-    for job = 1, #JOBS do
+    for job in eachJob() do
         if isOpen(job) and (player:getJobLevel(job) >= NEED or X.rank(player, job) > 0) then
             n = n + 1
         end
@@ -488,7 +528,7 @@ end
 -- how many different jobs have been prestiged, and the stars that gives
 X.prestiged = function(player)
     local n = 0
-    for job = 1, #JOBS do
+    for job in eachJob() do
         if X.rank(player, job) > 0 then
             n = n + 1
         end
@@ -644,7 +684,7 @@ X.nextHint = function(player)
 
     local need = tonumber(S.JOBS_NEEDED[rank + 1]) or #JOBS
     local ready, close = {}, {}
-    for j = 1, #JOBS do
+    for j in eachJob() do
         local lv = isOpen(j) and player:getJobLevel(j) or 0
         if lv >= NEED or X.rank(player, j) > 0 then
             ready[#ready + 1] = JOBS[j]
@@ -736,7 +776,7 @@ end
 -- the main job is on
 X.bonuses = function(player)
     local out = {}
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         local rank = X.rank(player, job)
         for _, b in ipairs(S.BONUSES[name] or {}) do
             local id = xi.mod[b[1]]
@@ -786,7 +826,7 @@ end
 
 -- the capstones that aren't a stat: Reraise (PUP)
 local function autoReraise(player)
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         local cap = S.CAPSTONES[name]
         if cap and cap[1] == 'RERAISE' and X.rank(player, job) >= MAX_RANK then
             return true
@@ -934,7 +974,7 @@ local function list(t)
     return table.concat(out, ',')
 end
 
--- (a job after the 18th that is switched off is level -1; with all four off, only the 18 are sent)
+-- (a job after the 18th that is switched off is level -1, and so is the empty number 23 before a Time Mage; with all off, only the 18 are sent)
 -- R: where everything stands; J: what a job gives (one line per bonus); C: its capstone; OPEN: show the page
 X.sendData = function(player, full)
     local ranks, levels = {}, {}
@@ -958,7 +998,7 @@ X.sendData = function(player, full)
     end
 
     -- H: a prestiged job's record: when each rank came, how long each run took, the best, this run so far
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         if (ranks[job] or 0) > 0 then
             local h = X.history(player, job)
             mg(player, string.format('H|%s|%s|%s|%d|%d', name, list(h.on), list(h.took), h.best, h.run or -1))
@@ -1222,10 +1262,10 @@ local RIVALS = {
     NIN = { 'Shirazu',   2, 15, 'quick' }, DRG = { 'Vireaux',  4, 1,  'rage' },  SMN = { 'Pippolo',   6, 7,  'mend' },
     BLU = { 'Rashiid',   1, 6,  'rage' },  COR = { 'Jacquard', 1, 12, 'quick' }, PUP = { 'Mimikko',   6, 9,  'rage' },
     DNC = { 'Sorelle',   4, 13, 'quick' }, SCH = { 'Quillon',  1, 3,  'mend' },  GEO = { 'Tatamo',   5, 6,  'mend' },
-    RUN = { 'Ravanne',   2, 8,  'rage' },
+    RUN = { 'Ravanne',   2, 8,  'rage' },  TIM = { 'Orlogg',   1, 11, 'quick' },
 }
 -- the server has no outfits for the optional jobs' adventurers: whose clothes theirs wear
-local CLOTHES = { DNC = 'THF', SCH = 'BLM', GEO = 'WHM', RUN = 'RDM' }
+local CLOTHES = { DNC = 'THF', SCH = 'BLM', GEO = 'WHM', RUN = 'RDM', TIM = 'RDM' }
 -- a plain fighter, with the Fomors' moves (data/mob_skill_lists.yaml). Forever v0.5.9 and newer look it up by template, older ones by group
 local BODY = { group = 3738, zone = 86, template = 'Savage_Hound_Condottiere', skills = 115 }
 local MOVES = { 248, 249, 252 }                           -- Grim Halo, Netherspikes, Dancing Chains
@@ -1733,7 +1773,7 @@ end
 -----------------------------------
 local function bonusLines(player)
     local lines = {}
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         local rank = X.rank(player, job)
         for _, b in ipairs(rank > 0 and S.BONUSES[name] or {}) do
             if b[3][rank] ~= 0 then
@@ -1765,7 +1805,7 @@ end
 
 local function showHistory(player)
     local any = false
-    for job, name in ipairs(JOBS) do
+    for job, name in eachJob() do
         local rank = X.rank(player, job)
         if rank > 0 then
             any = true
@@ -1812,7 +1852,7 @@ local function showStatus(player)
     local job = player:getMainJob()
     local name, rank = JOBS[job] or '?', X.rank(player, job)
     local total = 0
-    for j = 1, #JOBS do
+    for j in eachJob() do
         total = total + X.rank(player, j)
     end
 
@@ -2274,9 +2314,14 @@ afPages = function(player, title, list, page, back)
 end
 
 local afPieces
+-- (Altonis has quests of its own for the Dancer's and the Scholar's armor: there it isn't sold here)
+local function afList(job)
+    return not (timeMage() and (job == 19 or job == 20)) and AF[job] or {}
+end
+
 afPieces = function(player, job)
     local list = {}
-    for _, piece in ipairs(AF[job] or {}) do
+    for _, piece in ipairs(afList(job)) do
         list[#list + 1] = { string.format('%s: %s', piece[2], player:hasItem(piece[1]) and 'have it' or afPrice(piece)), function(p)
             menu(p, string.format('%s for %d marks?', piece[2], afPrice(piece)), {
                 { 'Buy it', function(q) X.buyAf(q, piece) end },
@@ -2300,7 +2345,7 @@ afMenu = function(player)
         { 'Armor for another job', function(p)
             local list = {}
             for other = 1, 22 do
-                if AF[other] and #AF[other] > 0 then
+                if #afList(other) > 0 then
                     list[#list + 1] = { JOBS[other], function(q) afPieces(q, other) end }
                 end
             end

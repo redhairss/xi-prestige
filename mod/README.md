@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, on all 18 jobs, plus Dancer, Scholar, Geomancer and Rune Fencer when your server has them switched on.
 
-> Version 0.6.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.7.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -46,8 +46,11 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 | SCH* | MP while resting +2/4/6/8/10, Spells interrupted 3/6/9/12/15% less | Magic burst damage +5% |
 | GEO* | Magic Defense +2/4/6/8/10 | 5% of damage taken comes back as MP |
 | RUN* | Resist harmful effects +5/10/15/20/25 | Parry rate +3% |
+| TIM** | Magic Accuracy +2/4/6/8/10 | Snapshot +5% |
 
 \* The optional jobs of Forever v0.5.10 (RULES > Optional jobs in the launcher). They count only while their switch is on. Switch them off and their ranks are kept, but give nothing until they're back on. They have no Paragon title, because the game has none for them.
+
+\*\* Time Mage comes with the Kingdom of Altonis mod by 35Mill_, and only counts where that mod is on. The four optional jobs are always open there, whatever their switches say, and the AF Exchange leaves out Dancer and Scholar armor, because Altonis has its own quests for it.
 
 All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy. (Coming from before 0.4.0: bonuses you never changed get the new numbers by themselves; ones you changed are left alone. To keep the old numbers, add `BONUS_SET = 2,` to your file.)
 

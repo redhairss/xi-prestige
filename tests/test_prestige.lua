@@ -67,8 +67,8 @@ ok(applied == 5, 'five overrides'); xi.server.onServerStart()
 ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -6.28, 'the NPC stands in Ru\'Lude Gardens')
 for _, l in ipairs(LOG) do ok(not l:find('no stat', 1, true), l) end
 -- settings make sense: 18 jobs, five steps each, never going down
-local jobs = 0; for name, list in pairs(S.BONUSES) do jobs = jobs + 1; ok(xi.job[name] and xi.job[name] <= 22, name); for _, b in ipairs(list) do ok(xi.mod[b[1]] and #b[3] == 5, name .. ' ' .. b[1]); for i = 2, 5 do ok(b[3][i] >= b[3][i - 1], name) end end end
-ok(jobs == 22, '22 jobs')
+local jobs = 0; for name, list in pairs(S.BONUSES) do jobs = jobs + 1; ok(name == 'TIM' or xi.job[name] and xi.job[name] <= 22, name); for _, b in ipairs(list) do ok(xi.mod[b[1]] and #b[3] == 5, name .. ' ' .. b[1]); for i = 2, 5 do ok(b[3][i] >= b[3][i - 1], name) end end end
+ok(jobs == 23, '22 jobs and the Time Mage'); ok(xi.job.TIM == nil, 'no Time Mage on a plain server')
 
 local p = entity(1, 10, 'Tester'); local M = xi.mod
 p.jobs = { [8] = 75, [1] = 75 }
@@ -242,7 +242,7 @@ k.dead = true; X.onKill(prey, k); ok(k.gotHP == 4, 'not while down'); k.dead = n
 k.vars.PRESTIGE_DRK_PERKS = 33; ok(X.perks(k, 8)[2] == 0 and X.perks(k, 8)[3] == 0, 'more points than ranks: none count'); k.vars.PRESTIGE_DRK_PERKS = 0
 k.vars.PRESTIGE_DRK = 5; for _ = 1, 3 do ok(X.choosePerk(k, 8, 1), 'a point') end; ok(not X.choosePerk(k, 8, 1) and heard(k, 'Reaper is already full'), 'three at most'); X.choosePerk(k, 8, 2); X.choosePerk(k, 8, 2); ok(k.vars.PRESTIGE_DRK_PERKS == 320 and select(2, X.perks(k, 8)) == 0, 'five points')
 k.gotHP = 0; X.onKill(prey, k); ok(k.gotHP == 10, 'Reaper 3')
-local np = 0; for name, list in pairs(S.PERKS) do np = np + 1; ok(xi.job[name] and #list == 3, name); for _, pk in ipairs(list) do local st = pk[2]:gsub('^LOW:', ''); ok(#pk[3] == 3 and (xi.mod[st] or st:find('^KILL_[HMT]P$')) and #pk[1] <= 14, name .. ' ' .. pk[1]); for i = 1, 3 do ok(string.format(pk[4], (pk[5] or pk[3])[i]) and (pk[5] or pk[3])[i] > 0, 'text') end end end; ok(np == 22, 'perks for 22 jobs')
+local np = 0; for name, list in pairs(S.PERKS) do np = np + 1; ok((xi.job[name] or name == 'TIM') and #list == 3, name); for _, pk in ipairs(list) do local st = pk[2]:gsub('^LOW:', ''); ok(#pk[3] == 3 and (xi.mod[st] or st:find('^KILL_[HMT]P$')) and #pk[1] <= 14, name .. ' ' .. pk[1]); for i = 1, 3 do ok(string.format(pk[4], (pk[5] or pk[3])[i]) and (pk[5] or pk[3])[i] > 0, 'text') end end end; ok(np == 23, 'perks for 23 jobs')
 -- menus are short enough for the game (150 bytes in all; a choice comes back with its title in 127, name and wrapping included)
 for _, j in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }) do
     xi.settings.main.ENABLE_SCH_DNC, xi.settings.main.ENABLE_GEO_RUN = xi.job[j] > 18, xi.job[j] > 18; k.mjob = xi.job[j]; k.vars['PRESTIGE_' .. j] = 5; k.vars['PRESTIGE_' .. j .. '_PERKS'] = 111
@@ -367,6 +367,36 @@ do
     f = load(function(t) t.PERKS = {}; t.BONUSES.DNC = { { 'STR', 'STR +%d', { 1, 1, 1, 1, 1 } } } end); ok(next(f.PERKS) == nil and f.BONUSES.DNC[1][1] == 'STR', 'perks turned off stay off, an own bonus stays')
     f = load(function(t) t.BONUS_SET = 3 end); ok(f.BONUSES.DNC == nil, 'at 3 the file is used as written')
 end
+do -- the Time Mage of the Altonis mod: job 24, 23 is empty, and the four optional jobs are open there though the switches are off
+    local main, X = xi.settings.main, xi.prestige; main.ENABLE_SCH_DNC, main.ENABLE_GEO_RUN = nil, nil
+    package.loaded['modules/prestige/lua/prestige_settings'] = dofile(LUA .. 'prestige_settings.lua'); dofile(LUA .. 'prestige.lua'); X = xi.prestige
+    for _, c in ipairs(xi.module.commandRegistry) do cmds[c.name] = c.command end
+    local o = entity(1, 400, 'Clock'); o.hpp = 100; o.getHPP = function() return 100 end; o.mjob = 24; o.jobs = { [8] = 75, [19] = 75, [24] = 75 }; o.vars.PRESTIGE_TIM, o.vars.PRESTIGE_DNC = 5, 5
+    local function all(cmd, arg) o.said = {}; cmds.prestige.onTrigger(o, cmd, arg); run(); return table.concat(o.said, '\n') end
+    X.refresh(o); ok(next(o.mods) == nil and X.prestiged(o) == 0 and X.rank(o, 24) == 0, 'without Altonis: nothing of it'); ok(X.refusal(o), 'and it can\'t be prestiged')
+    ok(not all('rewards'):find('TIM', 1, true) and not all('mgfull'):find('TIM', 1, true), 'nor told')
+    xi.job.TIM = 24                              -- (set after our module was loaded: load order doesn't matter)
+    X.refresh(o); ok(X.prestiged(o) == 2 and o.mods[xi.mod.MACC] == 10 and o.mods[xi.mod.SNAPSHOT] == 5 and o.mods[xi.mod.CHR] == 10, 'Time Mage and Dancer count, all switches off')
+    local r = all('mg'); ok(r:find('0,0,5,0,0,0,0,5|', 1, true) and r:find('75,0,0,0,-1,75|', 1, true), 'number 23 is a gap: ' .. r)
+    for _, l in ipairs(o.said) do ok(#l < 200, 'fits a chat line: ' .. #l .. ' ' .. l) end
+    local worst = entity(1, 401, 'Longest'); worst.mjob = 24; worst.getHPP = o.getHPP; worst.vars.XIFO_BATTLE_MARKS = 123456; for j = 1, 24 do worst.jobs[j] = 75 end; local before = xi.settings.map.EXP_RATE; xi.settings.map.EXP_RATE = 7.35
+    cmds.prestige.onTrigger(worst, 'mg'); run(); for _, l in ipairs(worst.said) do ok(#l < 200, 'the longest line fits: ' .. #l) end; xi.settings.map.EXP_RATE = before
+    ok(all('rewards'):find('TIM: Magic Accuracy +2/4/6/8/10; at 5: Snapshot +5%', 1, true), 'the reward list'); ok(all('bonuses'):find('TIM capstone: Snapshot +5%', 1, true), 'its bonuses'); ok(all('mgfull'):find('[MG:P]C|TIM|', 1, true), 'told')
+    cmds.setprestige.onTrigger(o, 'TIM', 2); ok(o.vars.PRESTIGE_TIM == 2, 'a GM can rank it')
+    local HAVE = GetZone
+    local v = entity(1, 424, 'Hourhand'); v.mjob = 24; v.jobs = { [24] = 75 }; v.getHPP = o.getHPP
+    ok(X.refusal(v) == nil, 'it can be prestiged'); X.preview(v); ok(X.start(v, 24, 0) and v.jobs[24] == 1 and v.vars.PRESTIGE_TIM == 1 and X.running(v), 'on its run, without a title')
+    for i = 1, 3 do local w = entity(1, 430 + i, 'Perk'); w.mjob = 24; w.jobs = { [24] = 10 }; w.vars.PRESTIGE_TIM = 5; w.getHPP = o.getHPP; ok(X.choosePerk(w, 24, i), 'perk ' .. i); X.refresh(w)
+        ok(w.mods[({ xi.mod.ENH_MAGIC_DURATION, xi.mod.RAPID_SHOT, xi.mod.DOUBLE_ATTACK })[i]] == ({ 10, 5, 2 })[i], 'perk ' .. i .. ' works') end
+    v.jobs[24] = 40; xi.player.onGameIn(v); run(); ok(X.milestone(v, 24) == 30, 'milestones'); ok(X.rivalName(24) and X.rivalDue(v), 'a rival')
+    for _, c in ipairs({ '', 'perks', 'rival', 'history', 'rewards', 'bonuses', 'mg', 'mgfull', 'page', 'check' }) do v.said = {}; cmds.prestige.onTrigger(v, c); run(); v.menu = nil end
+    v.jobs[24] = 75; X.levelUp(v); run(); ok(heard(v, 'TIM is back to 75') and X.finished(v, 24), 'finished its run')
+    -- a settings file from 0.6.0
+    local function load(change) local f = dofile(LUA .. 'prestige_settings.lua'); f.BONUSES.TIM, f.CAPSTONES.TIM, f.PERKS.TIM, f.BONUS_SET = nil, nil, nil, 3; change(f); package.loaded['modules/prestige/lua/prestige_settings'] = f; dofile(LUA .. 'prestige.lua'); return f end
+    local f = load(function() end); ok(eq(f.BONUSES.TIM, S.BONUSES.TIM) and eq(f.CAPSTONES.TIM, S.CAPSTONES.TIM) and eq(f.PERKS.TIM, S.PERKS.TIM) and f.PERKS.TIM, 'added to a 0.6.0 file, the same as in the new one')
+    f = load(function(t) t.PERKS = {} end); ok(next(f.PERKS) == nil, 'perks turned off stay off'); f = load(function(t) t.BONUS_SET = 4 end); ok(f.PERKS.TIM == nil, 'at 4 the file is used as written')
+    xi.job.TIM = nil
+end
 do -- the AF Exchange: only where no battle_marks module is; every piece can be bought once, for its price
     local f, all = dofile(LUA .. 'prestige_settings.lua'), {}
     package.loaded['modules/prestige/lua/prestige_settings'] = f; package.loaded['modules/prestige/lua/prestige_af'] = nil
@@ -393,6 +423,10 @@ do -- the AF Exchange: only where no battle_marks module is; every piece can be 
     ok(count > 100, 'all pieces: ' .. count)
     for job = 1, 22 do if af[job] then b.mjob = job; npc.onTrigger(b); pick(b, 'Armor for '); for _ = 1, 8 do if b.menu.options[#b.menu.options - 1][1] == 'More...' then pick(b, 'More...') end end end end -- (every page fits)
     npc.onTrigger(b); pick(b, 'another job'); for _ = 1, 9 do if b.menu.options[#b.menu.options - 1][1] == 'More...' then pick(b, 'More...') end end; pick(b, 'Back to the start'); pick(b, 'MNK'); pick(b, 'Back'); b.said = {}; pick(b, 'How do I earn'); ok(heard(b, '300, 500, 750, 1000, 1500'), 'how')
+    local function forSale(job) b.mjob = job; npc.onTrigger(b); b.said = {}; pick(b, 'Armor for '); local none = heard(b, 'There is no Artifact armor'); b.menu = nil; return not none end
+    ok(forSale(19) and forSale(20), 'Dancer and Scholar armor is sold'); xi.job.TIM = 24; ok(not forSale(19) and not forSale(20) and forSale(8) and not forSale(24), 'not where Altonis has quests for it')
+    npc.onTrigger(b); pick(b, 'another job'); for _ = 1, 9 do for _, c in ipairs(b.menu.options) do ok(c[1] ~= 'DNC' and c[1] ~= 'SCH', 'not on the list either') end; if b.menu.options[#b.menu.options - 1][1] == 'More...' then pick(b, 'More...') end end
+    b.menu = nil; xi.job.TIM = nil
     local w = entity(1, 901, 'Winner'); w.jobs = { [8] = 75 }; ok(xi.prestige.start(w, 8, 0) and w.vars.XIFO_BATTLE_MARKS == 300, 'Prestige 1 pays on such a server')
     ok(not start({}, function(t) t.AF_VENDOR = false end) and not xi.prestige.hasMarks(), 'turned off')
     ok(start({}, function(t) t.AF_VENDOR, t.AF_COST, t.AF_PLUS_COST, t.AF_NPC = nil, nil, nil, nil end) and f.AF_COST == 300 and f.AF_PLUS_COST == 750, 'a settings file from before gets it too')

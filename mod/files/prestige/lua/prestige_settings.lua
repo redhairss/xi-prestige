@@ -111,6 +111,10 @@ return {
         RUN = { { 'Lasting Ward',  'VALIANCE_VALLATION_DURATION', { 20, 40, 60 },    'Vallation and Valiance last %d seconds longer' },
                 { 'Blade Wall',    'INQUARTATA',             { 2, 4, 6 },            'Parry rate +%d%%' },
                 { 'Unbroken',      'LOW:DMG',                { -500, -1000, -1500 }, 'Under half HP: damage taken -%d%%', { 5, 10, 15 } } },
+        -- Time Mage: only with the Altonis mod
+        TIM = { { 'Long Moment',   'ENH_MAGIC_DURATION',     { 10, 20, 30 },         'Enhancing magic lasts %d%% longer' },
+                { 'Quick Hand',    'RAPID_SHOT',             { 5, 10, 15 },          'Rapid Shot +%d%%' },
+                { 'Double Time',   'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' } },
     },
 
     -- The rival: an adventurer of your own job, gone wrong, who comes for you while you level a prestiged job back up.
@@ -136,8 +140,8 @@ return {
 
     -- Which defaults the bonuses below started from. In a file without this line, bonuses you never changed get the 0.4.0
     -- numbers; ones you changed are left alone. Under 3, the four jobs added in 0.5.0 get their defaults where the file says
-    -- nothing about them. At 3, everything here is used exactly as written.
-    BONUS_SET = 3,
+    -- nothing about them; under 4, so does Time Mage (0.7.0). At 4, everything here is used exactly as written.
+    BONUS_SET = 4,
 
     -- What each job's prestige gives, at Prestige 1 to 5. It works on ALL your jobs, always.
     -- { 'the stat (scripts/enum/mod.codegen.lua)', 'how it is shown', { P1, P2, P3, P4, P5 } }
@@ -172,6 +176,7 @@ return {
                 { 'SPELLINTERRUPT',  'Spells interrupted %d%% less', { 3, 6, 9, 12, 15 } } },
         GEO = { { 'MDEF',            'Magic Defense +%d',        { 2, 4, 6, 8, 10 } } },
         RUN = { { 'STATUS_MEVA',     'Resist harmful effects +%d', { 5, 10, 15, 20, 25 } } },
+        TIM = { { 'MACC',            'Magic Accuracy +%d',       { 2, 4, 6, 8, 10 } } },   -- (Time Mage: only with Altonis)
     },
 
     -- The capstone: one more bonus a job gives at Prestige 5, on every job too.
@@ -200,5 +205,6 @@ return {
         SCH = { 'MAGIC_BURST_BONUS_CAPPED', 5, 'Magic burst damage +5%' },
         GEO = { 'ABSORB_DMG_TO_MP',     5,    '5% of damage taken comes back as MP' },
         RUN = { 'INQUARTATA',           3,    'Parry rate +3%' },
+        TIM = { 'SNAPSHOT',             5,    'Snapshot +5%' },   -- (Time Mage: only with Altonis)
     },
 }

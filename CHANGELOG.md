@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (29 December 2026)
+
+- **New: works with the Kingdom of Altonis mod.** Its Time Mage can be prestiged like any other job. It gives Magic Accuracy +2/4/6/8/10 on every job, and Snapshot +5% at Prestige 5. It has three perks and a rival of its own. Thanks to 35Mill_ for picking the bonuses.
+- With Altonis on, Dancer, Scholar, Geomancer and Rune Fencer count as open. Altonis opens them itself, and Prestige used to think they were switched off.
+- With Altonis on, the AF Exchange doesn't sell Dancer or Scholar armor. Altonis has its own quests for it.
+- This passes its tests, but hasn't been played together with Altonis yet. If something is off, please report it.
+- Without Altonis nothing changes. Your settings file is kept.
+
 ## 0.6.0 (29 December 2026)
 
 - **Emeritus moved to Ru'Lude Gardens**, near Home Point #1, where the NPCs of my other mods stand too. If you gave Emeritus a spot of your own in the settings, it stays there.
