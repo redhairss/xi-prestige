@@ -2,11 +2,11 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, on all 18 jobs, plus Dancer, Scholar, Geomancer and Rune Fencer when your server has them switched on.
 
-> Version 0.5.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.6.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
-- Talk to **Emeritus** in Upper Jeuno, next to Home Point #1, on the job you want to prestige. First you see everything you'd get: the bonus (and what you have now), Battle Marks, the title, a new star if it gives one, and the EXP rate for the run back to 75. Then you're asked twice before anything happens. There's no undo.
+- Talk to **Emeritus** in Ru'Lude Gardens, near Home Point #1, on the job you want to prestige. First you see everything you'd get: the bonus (and what you have now), Battle Marks, the title, a new star if it gives one, and the EXP rate for the run back to 75. Then you're asked twice before anything happens. There's no undo.
 - The job goes back to level 1 and you get its bonus right away, on all your jobs, at every level.
 - **Prestige 1 only needs that job at 75.** Higher ranks need more jobs that have reached 75: 3, 5, 8, then 12. A job you've prestiged always counts.
 - While you level it back up, experience slows down with each rank (see **Rates** below). Only that job, only while it's your main job; your other jobs keep the server's rate.
@@ -16,7 +16,7 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 ## What each rank gives
 
 - **The job's bonus**, on every job (table below).
-- **Battle Marks:** 300, 500, 750, 1,000 and 1,500 for Prestige 1 to 5, on a server that has the `battle_marks` module. Anywhere else this reward is skipped, since there would be nothing to spend them on.
+- **Battle Marks:** 300, 500, 750, 1,000 and 1,500 for Prestige 1 to 5, which buy Artifact armor from the AF Exchange (below).
 - **A title:** Prestige 1 on a job gives you its "Paragon of ... Excellence" title, and you wear it right away.
 - **News:** the whole server hears about it.
 - **At Prestige 5, the job's capstone:** one more bonus, on every job.
@@ -51,11 +51,17 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 
 All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy. (Coming from before 0.4.0: bonuses you never changed get the new numbers by themselves; ones you changed are left alone. To keep the old numbers, add `BONUS_SET = 2,` to your file.)
 
+## The AF Exchange
+
+**AF Exchange** stands in the same row as Emeritus in Ru'Lude Gardens and sells Artifact armor for the Battle Marks Prestige pays you: 300 for a piece, 750 for a +1 piece, for any job that has some. You need one free inventory slot, and you can't buy a piece you already have. Artifact weapons still come from their quests, and buying a piece doesn't complete its quest.
+
+The prices, the vendor's place and an off switch are in `prestige_settings.lua` (`AF_COST`, `AF_PLUS_COST`, `AF_NPC`, `AF_VENDOR`). If your server already runs the `battle_marks` module, its own vendors are used and this one stays away.
+
 ## Perks
 
 Every rank also gives that job **one perk point**. Put it in one of the job's three perks, up to three points each. With five ranks you can't fill them all, so pick what suits you. Perks work only while you're **on that job**, at any level.
 
-Spend points with `!prestige perks`, or "My perks" at Emeritus. Taking a job's points back costs 200 Battle Marks (free on a server without them). Ranks you already have count.
+Spend points with `!prestige perks`, or "My perks" at Emeritus. Taking a job's points back costs 200 Battle Marks. Ranks you already have count.
 
 | Job | Perk (1 / 2 / 3 points) | Perk | Perk |
 |---|---|---|---|
@@ -99,7 +105,7 @@ While you level a prestiged job back up, someone is hunting you: an adventurer o
 
 ## Rewards on the way back up
 
-Each run has four milestones. Each one pays Battle Marks once (on a server that has them) and adds a boost for that job. The boosts add up and last until the run is done.
+Each run has four milestones. Each one pays Battle Marks once and adds a boost for that job. The boosts add up and last until the run is done.
 
 | Level | Battle Marks | Boost for the rest of the run |
 |---|---|---|

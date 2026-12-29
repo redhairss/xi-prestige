@@ -14,14 +14,19 @@ return {
     RUN_EXP_RATE  = { 8, 6, 5, 4, 3 },
     ALLOW_HARDCORE = false,             -- hardcore, Randomized and Era characters
 
-    MARKS = { 300, 500, 750, 1000, 1500 }, -- Battle Marks for reaching Prestige 1 to 5. Paid only on a server that has
-                                           -- the battle_marks module (otherwise there is nothing to spend them on)
+    MARKS = { 300, 500, 750, 1000, 1500 }, -- Battle Marks for reaching Prestige 1 to 5: the AF Exchange takes them
+    -- The AF Exchange, near Emeritus, sells Artifact armor for Battle Marks. On a server with the battle_marks module
+    -- that one's own vendors are used instead. false: no vendor, and without that module no marks are paid either.
+    AF_VENDOR = true,
+    AF_COST = 300,                      -- Battle Marks for an Artifact piece
+    AF_PLUS_COST = 750,                 -- and for a +1 piece
+    AF_NPC = { name = 'AF Exchange', zone = 'RULUDE_GARDENS', x = 6.24, y = 3.0, z = -8.73, rot = 179 },
     TITLE = true,                       -- Prestige 1 on a job gives its "Paragon of <Job> Excellence" title, worn at once
     ANNOUNCE = true,                    -- tell the whole server when someone prestiges
     STARS = { 1, 3, 6, 10, 18 },        -- the stars by your name (Mistglass draws them): how many different jobs you
                                         -- must have prestiged for 1, 2, 3, 4 and 5 stars
 
-    -- Rewards on the way back to 75. Each is reached once per run: Battle Marks (on a server that has them), and a boost
+    -- Rewards on the way back to 75. Each is reached once per run: Battle Marks, and a boost
     -- for that job that adds up and lasts until the run is done. { } = none.
     -- { level, Battle Marks, { { 'the stat', the amount, 'how it is shown' }, ... } }
     MILESTONES = {
@@ -127,7 +132,7 @@ return {
     },
 
     -- where the NPC stands
-    NPC = { name = 'Emeritus', zone = 'UPPER_JEUNO', x = -96.0, y = 0.0, z = 167.5, rot = 128 },
+    NPC = { name = 'Emeritus', zone = 'RULUDE_GARDENS', x = -6.28, y = 3.0, z = -8.69, rot = 203 },
 
     -- Which defaults the bonuses below started from. In a file without this line, bonuses you never changed get the 0.4.0
     -- numbers; ones you changed are left alone. Under 3, the four jobs added in 0.5.0 get their defaults where the file says

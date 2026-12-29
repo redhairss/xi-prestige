@@ -7,6 +7,7 @@ FILES = "files/prestige/lua"
 def install(ctx):
     target = os.path.join(ctx.server_dir, "modules", "prestige", "lua")
     ctx.install_file(FILES + "/prestige.lua", os.path.join(target, "prestige.lua"))
+    ctx.install_file(FILES + "/prestige_af.lua", os.path.join(target, "prestige_af.lua"))
     settings = os.path.join(target, "prestige_settings.lua")
     if os.path.exists(settings):
         ctx.log("Your prestige_settings.lua was kept.")

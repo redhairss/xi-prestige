@@ -1,7 +1,7 @@
 -----------------------------------
 -- Prestige: start a level 75 job over from level 1 for a permanent bonus on every job. Five times per job.
 --
--- The NPC (Emeritus, Upper Jeuno, by Home Point #1) does it, after two questions. !prestige shows where you stand.
+-- The NPC (Emeritus, Ru'Lude Gardens, by Home Point #1) does it, after two questions. !prestige shows where you stand.
 -- Each rank also pays Battle Marks, Prestige 1 gives the job's Paragon title, the server hears about it, and Prestige 5
 -- adds the job's capstone. Squad mates are not part of it. Numbers: prestige_settings.lua.
 --
@@ -65,6 +65,27 @@ local STARS = { [0] = '-', '*', '**', '***', '****', '*****' }
 S.JOBS_NEEDED = S.JOBS_NEEDED or { 1, 3, 5, 8, 12 }
 S.MARKS = S.MARKS or { 300, 500, 750, 1000, 1500 }
 S.STARS = S.STARS or { 1, 3, 6, 10, 18 }
+if S.AF_VENDOR == nil then S.AF_VENDOR = true end
+S.AF_COST = tonumber(S.AF_COST) or 300
+S.AF_PLUS_COST = tonumber(S.AF_PLUS_COST) or 750
+S.AF_NPC = S.AF_NPC or { name = 'AF Exchange', zone = 'RULUDE_GARDENS', x = 6.24, y = 3.0, z = -8.73, rot = 179 }
+do -- Emeritus stood in Upper Jeuno until 0.6.0: a settings file that still has that spot untouched gets the new one
+    local n = S.NPC
+    if n == nil or n.zone == 'UPPER_JEUNO' and n.x == -96 and n.y == 0 and n.z == 167.5 then
+        S.NPC = { name = n and n.name or 'Emeritus', zone = 'RULUDE_GARDENS', x = -6.28, y = 3.0, z = -8.69, rot = 203 }
+    end
+end
+
+local ZONE_NAMES = { UPPER_JEUNO = 'Upper Jeuno', RULUDE_GARDENS = 'Ru\'Lude Gardens' }
+local function npcPlace()
+    local z = tostring(S.NPC.zone)
+    if ZONE_NAMES[z] then
+        return ZONE_NAMES[z]
+    end
+
+    local words = string.gsub(string.lower(z), '_', ' ')
+    return (string.gsub(words, '(%a)(%a*)', function(a, b) return string.upper(a) .. b end))
+end
 S.CAPSTONES = S.CAPSTONES or {}
 S.MILESTONES = S.MILESTONES or {
     { 15, 25,  { { 'REGEN', 1, 'Regen +1' }, { 'REFRESH', 1, 'Refresh +1' } } },
@@ -250,10 +271,26 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.5.0'
+X.VERSION = '0.6.0'
 
--- Battle Marks are paid only where the battle_marks module is loaded and on
-X.hasMarks = function()
+-- the Artifact armor our own AF Exchange sells
+local AF = {}
+do
+    local fine, list = pcall(require, 'modules/prestige/lua/prestige_af')
+    if fine and type(list) == 'table' then
+        AF = list
+    else
+        print('[prestige] no AF Exchange: ' .. tostring(list))
+    end
+end
+
+-- the battle_marks module, with vendors of its own. It says so itself (xi.battleMarks): the server empties its list of modules
+-- once they are loaded, so looking there only works while they still are.
+X.ownVendors = function()
+    if xi.battleMarks then
+        return true
+    end
+
     for _, mod in ipairs(xi.module and xi.module.registry or {}) do
         if mod.name == 'battle_marks' and mod.enabled ~= false then
             return true
@@ -261,6 +298,11 @@ X.hasMarks = function()
     end
 
     return false
+end
+
+-- Battle Marks are paid only where something takes them: that module's vendors, or our AF Exchange
+X.hasMarks = function()
+    return X.ownVendors() or S.AF_VENDOR == true and next(AF) ~= nil
 end
 
 local function tell(player, text)
@@ -1157,7 +1199,7 @@ X.levelUp = function(player)
             took and ' in ' .. X.duration(took) or ''))
     end
 
-    tell(player, X.nextHint(player) or (rank < MAX_RANK and string.format('%s is ready for Prestige %d. See %s in Upper Jeuno.', name, rank + 1, S.NPC.name)
+    tell(player, X.nextHint(player) or (rank < MAX_RANK and string.format('%s is ready for Prestige %d. See %s in %s.', name, rank + 1, S.NPC.name, npcPlace())
         or string.format('%s has all five ranks.', name)))
     if player:getLocalVar('PRESTIGE_MG') ~= 0 then
         X.sendData(player, false)
@@ -1795,7 +1837,7 @@ local function showStatus(player)
             tell(player, string.format('Next reward at level %d: %s.', stone[1], X.milestoneText(stone)))
         end
     else
-        tell(player, X.refusal(player) or string.format('%s is ready for Prestige %d. See %s in Upper Jeuno.', name, rank + 1, S.NPC.name))
+        tell(player, X.refusal(player) or string.format('%s is ready for Prestige %d. See %s in %s.', name, rank + 1, S.NPC.name, npcPlace()))
     end
 
     local hint = X.nextHint(player)
@@ -2186,24 +2228,111 @@ m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
     return result
 end)
 
-local function placeNpc()
-    local n = S.NPC
+-----------------------------------
+-- the AF Exchange: Artifact armor for Battle Marks
+-----------------------------------
+local afMenu
+local function afPrice(piece)
+    return math.max(0, math.floor(piece[3] and S.AF_PLUS_COST or S.AF_COST))
+end
+
+X.buyAf = function(player, piece)
+    local price, have = afPrice(piece), player:getCharVar(MARKS_VAR)
+    if player:hasItem(piece[1]) then
+        tell(player, 'You already have ' .. piece[2] .. '.')
+    elseif have < price then
+        tell(player, string.format('%s costs %d Battle Marks. You have %d.', piece[2], price, have))
+    elseif player:getFreeSlotsCount() < 1 then
+        tell(player, 'You need one free inventory slot.')
+    elseif not player:addItem(piece[1]) then
+        tell(player, piece[2] .. ' could not be given. No marks were used.')
+    else
+        player:setCharVar(MARKS_VAR, have - price)
+        tell(player, string.format('Here is your %s! You have %d Battle Marks left.', piece[2], have - price))
+        return true
+    end
+
+    return false
+end
+
+-- three to a page: { what it says, what it does }
+local afPages
+afPages = function(player, title, list, page, back)
+    local last, options = math.max(1, math.ceil(#list / 3)), {}
+    for i = (page - 1) * 3 + 1, math.min(#list, page * 3) do
+        options[#options + 1] = list[i]
+    end
+
+    if last > 1 then
+        options[#options + 1] = { page < last and 'More...' or 'Back to the start', function(p)
+            afPages(p, title, list, page < last and page + 1 or 1, back)
+        end }
+    end
+
+    options[#options + 1] = { 'Back', back }
+    menu(player, last > 1 and string.format('%s (%d/%d)', title, page, last) or title, options)
+end
+
+local afPieces
+afPieces = function(player, job)
+    local list = {}
+    for _, piece in ipairs(AF[job] or {}) do
+        list[#list + 1] = { string.format('%s: %s', piece[2], player:hasItem(piece[1]) and 'have it' or afPrice(piece)), function(p)
+            menu(p, string.format('%s for %d marks?', piece[2], afPrice(piece)), {
+                { 'Buy it', function(q) X.buyAf(q, piece) end },
+                { 'Back', function(q) afPieces(q, job) end },
+            })
+        end }
+    end
+
+    if #list == 0 then
+        tell(player, 'There is no Artifact armor for ' .. (JOBS[job] or 'this job') .. ' here.')
+        return
+    end
+
+    afPages(player, JOBS[job] .. ' Artifact armor', list, 1, afMenu)
+end
+
+afMenu = function(player)
+    local job = player:getMainJob()
+    menu(player, string.format('Battle Marks: %d', player:getCharVar(MARKS_VAR)), {
+        { 'Armor for ' .. (JOBS[job] or '?'), function(p) afPieces(p, job) end },
+        { 'Armor for another job', function(p)
+            local list = {}
+            for other = 1, 22 do
+                if AF[other] and #AF[other] > 0 then
+                    list[#list + 1] = { JOBS[other], function(q) afPieces(q, other) end }
+                end
+            end
+
+            afPages(p, 'Which job?', list, 1, afMenu)
+        end },
+        { 'How do I earn marks?', function(p)
+            tell(p, string.format('Prestige pays them: %s for Prestige 1 to 5 on each job, more at the milestones of a run, and for beating your rival.', table.concat(S.MARKS, ', ')))
+            tell(p, string.format('Artifact armor costs %d, the +1 pieces %d.', S.AF_COST, S.AF_PLUS_COST))
+        end },
+        { 'Nothing' },
+    })
+end
+
+local function placeNpc(n, look, open)
     local zone = xi.zone[n.zone] and GetZone(xi.zone[n.zone])
     if not zone then
         return false
     end
 
-    local look = 2368
+    local ok, made = false, nil
     if xi.crowds and type(xi.crowds.makeLook) == 'function' then
-        local ok, l = pcall(xi.crowds.makeLook, 1, 5, 'PLD', 75)
-        look = ok and l or look
+        ok, made = pcall(xi.crowds.makeLook, unpack(look))
     end
+
+    look = ok and made or 2368
 
     return zone:insertDynamicEntity({
         objtype = xi.objType.NPC, name = n.name, packetName = n.name, look = look,
         x = n.x, y = n.y, z = n.z, rotation = n.rot, widescan = 1,
         onTrigger = function(player, npc)
-            local ok, err = pcall(npcMenu, player)
+            local ok, err = pcall(open, player)
             if not ok then
                 log('menu: ' .. tostring(err))
             end
@@ -2236,8 +2365,15 @@ m:addOverride('xi.server.onServerStart', function()
         end
     end
 
-    local ok, placed = pcall(placeNpc)
+    local ok, placed = pcall(placeNpc, S.NPC, { 1, 5, 'PLD', 75 }, npcMenu)
     log(ok and placed and S.NPC.name .. ' is in place' or 'ready (the NPC is not on this map server' .. (ok and ')' or ': ' .. tostring(placed) .. ')'))
+
+    if S.AF_VENDOR == true and next(AF) and not X.ownVendors() then
+        local okAf, there = pcall(placeNpc, S.AF_NPC, { 7, 2, 'PLD', 3 }, afMenu)
+        if not okAf or there then
+            log(okAf and S.AF_NPC.name .. ' is in place' or 'AF Exchange: ' .. tostring(there))
+        end
+    end
 end)
 
 return m

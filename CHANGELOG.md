@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (29 December 2026)
+
+- **Emeritus moved to Ru'Lude Gardens**, near Home Point #1, where the NPCs of my other mods stand too. If you gave Emeritus a spot of your own in the settings, it stays there.
+- **New: the AF Exchange**, in the same row. It sells Artifact armor for Battle Marks: 300 a piece, 750 for a +1 piece.
+- **Battle Marks are now paid on every server.** Before, ranks, milestones and rival wins paid them only where another module was installed, so most players never got any. Marks for ranks you reached before this update aren't paid afterwards.
+- Taking a job's perk points back now costs 200 Battle Marks everywhere (it was free on servers without marks).
+- Your settings file is kept. New settings: `AF_VENDOR`, `AF_COST`, `AF_PLUS_COST`, `AF_NPC`.
+
 ## 0.5.0 (28 December 2026)
 
 - **New: prestige Dancer, Scholar, Geomancer and Rune Fencer**, the optional jobs of Forever v0.5.10. Each has its own bonus, Prestige 5 capstone, three perks and rival. They count only while the launcher has them switched on (RULES > Optional jobs); on older versions nothing changes.

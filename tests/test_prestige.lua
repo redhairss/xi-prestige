@@ -5,7 +5,7 @@ local LUA = 'mod/files/prestige/lua/'
 math.randomseed(tonumber(arg[2]) or os.time())
 local n = 0; local function ok(c, what) n = n + 1; if not c then error('FAILED: ' .. what, 2) end end
 local LOG = {}; print = function(...) LOG[#LOG + 1] = table.concat({ ... }, ' ') end
-xi = { objType = { NPC = 0, PC = 1, TRUST = 2, MOB = 3 }, msg = { channel = { SYSTEM_3 = 1 }, area = { SYSTEM = 4 } }, title = { PARAGON_OF_DARK_KNIGHT_EXCELLENCE = 198, PARAGON_OF_WARRIOR_EXCELLENCE = 218 }, zone = { UPPER_JEUNO = 244 }, settings = { main = { BOOK_EXP_RATE = 20, EXP_RATE = 20 }, map = { EXP_RATE = 20 } },
+xi = { objType = { NPC = 0, PC = 1, TRUST = 2, MOB = 3 }, msg = { channel = { SYSTEM_3 = 1 }, area = { SYSTEM = 4 } }, title = { PARAGON_OF_DARK_KNIGHT_EXCELLENCE = 198, PARAGON_OF_WARRIOR_EXCELLENCE = 218 }, zone = { UPPER_JEUNO = 244, RULUDE_GARDENS = 243 }, settings = { main = { BOOK_EXP_RATE = 20, EXP_RATE = 20 }, map = { EXP_RATE = 20 } },
     keyItem = {}, region = {}, mobDifficulty = { DECENT_CHALLENGE = 3 }, mobMod = { EXP_BONUS = 28 }, effect = { LEVEL_SYNC = 1, LEVEL_RESTRICTION = 2, DEDICATION = 3, SIGNET = 4, SANCTION = 5, RERAISE = 113 }, player = {}, server = {}, mob = {}, regime = {} }
 utils = { clamp = function(v, a, b) return math.max(a, math.min(b, v)) end, splitStr = function(s) local t = {}; for p in s:gmatch('[^.]+') do t[#t + 1] = p end return t end }
 npcUtil = {}
@@ -16,7 +16,7 @@ local S = package.loaded['modules/prestige/lua/prestige_settings']
 
 -- the world
 local PLACED, TIMERS = nil, {}
-GetZone = function(id) return id == 244 and { insertDynamicEntity = function(_, t) PLACED = t; return {} end } or nil end
+GetZone = function(id) return id == 243 and { insertDynamicEntity = function(_, t) PLACED = t; return {} end } or nil end
 local byId = {}; GetPlayerByID = function(id) return byId[id] end
 local E = {}; E.__index = E
 local function entity(t, id, name) local e = setmetatable({ type = t, id = id, name = name, vars = {}, loc = {}, mods = {}, jobs = {}, mjob = 8, said = {}, eff = {}, exp = 0, got = 0 }, E); byId[id] = e; return e end
@@ -53,7 +53,7 @@ xi.regime.checkRegime = function(p, boom) bookSeen = xi.settings.main.BOOK_EXP_R
 xi.mob.onMobDeathEx = function(mob, p, a, b) ok(mob == 'mob' and a == true and b == false, 'arguments kept'); bookSeen = xi.settings.main.BOOK_EXP_RATE; return 'dead' end
 npcUtil.completeMission = function(p, a, b, c) missionSeen = xi.settings.main.EXP_RATE; return true, nil, c end
 npcUtil.completeQuest = function() return true end; npcUtil.giveReward = function() return true end
-xi.module.registry, xi.module.commandRegistry = { { name = 'battle_marks', enabled = true } }, {}
+xi.module.registry, xi.module.commandRegistry = {}, {}; xi.battleMarks = true
 local mod = dofile(LUA .. 'prestige.lua')
 local cmds = {}; for _, c in ipairs(xi.module.commandRegistry) do cmds[c.name] = c.command end
 ok(cmds.prestige and cmds.setprestige and cmds.setprestige.cmdprops.permission == 1, 'commands')
@@ -64,7 +64,7 @@ for _, o in ipairs(mod.overrides) do
     applyOverride(t, parts[#parts], fn, name, 'prestige.lua'); applied = applied + 1
 end
 ok(applied == 5, 'five overrides'); xi.server.onServerStart()
-ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -96, 'the NPC stands in Upper Jeuno')
+ok(PLACED and PLACED.name == 'Emeritus' and PLACED.x == -6.28, 'the NPC stands in Ru\'Lude Gardens')
 for _, l in ipairs(LOG) do ok(not l:find('no stat', 1, true), l) end
 -- settings make sense: 18 jobs, five steps each, never going down
 local jobs = 0; for name, list in pairs(S.BONUSES) do jobs = jobs + 1; ok(xi.job[name] and xi.job[name] <= 22, name); for _, b in ipairs(list) do ok(xi.mod[b[1]] and #b[3] == 5, name .. ' ' .. b[1]); for i = 2, 5 do ok(b[3][i] >= b[3][i - 1], name) end end end
@@ -117,9 +117,9 @@ for _, t in ipairs(p.said) do if t:find('[MG:P]J|', 1, true) then j = j + 1 else
 ok(j == 24 and c == 18 and heard(p, '[MG:P]J|DRK|Attack +%d|5,10,15,20,25') and heard(p, '[MG:P]C|PUP|Auto-Reraise'), 'bonus lines')
 p.said = {}; cmds.prestige.onTrigger(p, 'mg'); local rl = 0; for _, l in ipairs(p.said) do if l:find('[MG:P]R|', 1, true) then rl = rl + 1 end end; ok(rl == 1 and heard(p, '|1,3,5,8,12|75|1,3,6,10,18|8|') and heard(p, '|8,6,5,4,3|20'), 'one line, with the rates')
 -- a server without Battle Marks: none paid, and Mistglass told there are none
-xi.module.registry = {}; p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(heard(p, '|8|-1|'), 'no marks to show')
+S.AF_VENDOR = false; xi.battleMarks = nil; p.said = {}; cmds.prestige.onTrigger(p, 'mg'); ok(heard(p, '|8|-1|'), 'no marks to show')
 local nomarks = entity(1, 78, 'NoMarks'); nomarks.jobs = { [8] = 75 }; nomarks.vars.XIFO_BATTLE_MARKS = 0; ok(xi.prestige.start(nomarks, 8, 0) and nomarks.vars.XIFO_BATTLE_MARKS == 0 and not heard(nomarks, 'Battle Marks'), 'no marks paid')
-xi.module.registry = { { name = 'battle_marks', enabled = true } }
+xi.battleMarks = true
 p.said = {}; cmds.prestige.onTrigger(p, 'page'); ok(heard(p, '[MG:P]OPEN'), 'the page')
 p.loc.PRESTIGE_MG = 0; p.said = {}; cmds.prestige.onTrigger(p, 'page'); ok(not heard(p, '[MG:P]') and heard(p, 'All jobs:') and heard(p, 'needs the Mistglass add-on') and p.loc.PRESTIGE_MG == 0, 'the page without Mistglass: only text'); p.loc.PRESTIGE_MG = 1
 local stranger = entity(1, 77, 'Stranger'); stranger.jobs = { [8] = 75 }; xi.prestige.start(stranger, 8, 0); for _, t in ipairs(stranger.said) do ok(not t:find('[MG:P]', 1, true), 'nothing for who never asked') end
@@ -215,7 +215,7 @@ lv(75); ok(g.mods[M.EXP_BONUS] == 0 and g.mods[M.REGEN] == 0 and g.mods[M.ATT] =
 g.jobs[6], g.jobs[14] = 75, 75; ok(X.start(g, 8, 1) and X.milestone(g, 8) == 0, 'a new run starts clean'); g.vars.XIFO_BATTLE_MARKS = 0; lv(15); ok(g.vars.XIFO_BATTLE_MARKS == 25, 'and pays again')
 -- a run that began before milestones: what it passed is given at the next login
 local mid = entity(1, 81, 'Midway'); mid.jobs = { [8] = 16 }; mid.vars.PRESTIGE_DRK = 1; xi.player.onGameIn(mid); run(); ok(mid.vars.XIFO_BATTLE_MARKS == 25 and mid.mods[M.REGEN] == 1, 'caught up at login')
-xi.module.registry = {}; mid.said = {}; mid.jobs[8] = 30; xi.player.onPlayerLevelUp(mid); ok(mid.vars.XIFO_BATTLE_MARKS == 25 and heard(mid, 'run: Accuracy +5') and not heard(mid, 'Marks'), 'no marks on a server without them'); xi.module.registry = { { name = 'battle_marks', enabled = true } }
+S.AF_VENDOR = false; xi.battleMarks = nil; mid.said = {}; mid.jobs[8] = 30; xi.player.onPlayerLevelUp(mid); ok(mid.vars.XIFO_BATTLE_MARKS == 25 and heard(mid, 'run: Accuracy +5') and not heard(mid, 'Marks'), 'no marks on a server without them'); xi.battleMarks = true
 for _, st in ipairs(S.MILESTONES) do for _, b in ipairs(st[3]) do ok(xi.mod[b[1]], 'milestone stat ' .. b[1]) end end
 -- perks: a point a rank, on that job only
 E.getHPP = function(self) return self.hpp or 100 end; E.addHP = function(self, v) self.gotHP = (self.gotHP or 0) + v end; E.addMP = function(self, v) self.gotMP = (self.gotMP or 0) + v end
@@ -366,5 +366,39 @@ do
     local f = load(function() end); for name in pairs(four) do ok(eq(f.BONUSES[name], S.BONUSES[name]) and eq(f.CAPSTONES[name], S.CAPSTONES[name]) and eq(f.PERKS[name], S.PERKS[name]) and f.BONUSES[name] and f.PERKS[name], 'added to an old file: ' .. name) end
     f = load(function(t) t.PERKS = {}; t.BONUSES.DNC = { { 'STR', 'STR +%d', { 1, 1, 1, 1, 1 } } } end); ok(next(f.PERKS) == nil and f.BONUSES.DNC[1][1] == 'STR', 'perks turned off stay off, an own bonus stays')
     f = load(function(t) t.BONUS_SET = 3 end); ok(f.BONUSES.DNC == nil, 'at 3 the file is used as written')
+end
+do -- the AF Exchange: only where no battle_marks module is; every piece can be bought once, for its price
+    local f, all = dofile(LUA .. 'prestige_settings.lua'), {}
+    package.loaded['modules/prestige/lua/prestige_settings'] = f; package.loaded['modules/prestige/lua/prestige_af'] = nil
+    package.preload['modules/prestige/lua/prestige_af'] = function() return dofile(LUA .. 'prestige_af.lua') end
+    GetZone = function(id) return id == 243 and { insertDynamicEntity = function(_, t) all[t.name] = t; return {} end } or nil end
+    local hook
+    local function start(registry, change)
+        all = {}; if change then change(f) end; xi.battleMarks = registry[1] and true or nil; xi.module.registry = {}; xi.server.onServerStart = function() end; local made = dofile(LUA .. 'prestige.lua')
+        for _, o in ipairs(made.overrides) do if (o[1] or o.name) == 'xi.server.onServerStart' then hook = o end end; local fn = hook[2] or hook.func; setfenv(fn, setmetatable({ super = function() end }, { __index = _G })); fn(); return all['AF Exchange']
+    end
+    ok(not start({ { name = 'battle_marks', enabled = true } }) and all.Emeritus and xi.prestige.hasMarks(), 'a server with its own vendors gets no second one')
+    local npc = start({}); ok(npc and all.Emeritus and xi.prestige.hasMarks(), 'the vendor stands there'); ok(npc.z == -8.73 and npc.x == 6.24, 'in the row')
+    local b = entity(1, 900, 'Buyer'); b.mjob = 7; b.jobs = { [7] = 75 }; b.items, b.free = {}, 5
+    function b:hasItem(i) return self.items[i] or false end  function b:getFreeSlotsCount() return self.free end  function b:addItem(i) if self.refuse then return false end; self.items[i] = true; return true end
+    npc.onTrigger(b); ok(b.menu.title == 'Battle Marks: 0', 'your marks'); pick(b, 'Armor for PLD'); ok(b.menu.options[1][1]:find(': 300', 1, true), 'the price: ' .. b.menu.options[1][1])
+    pick(b, b.menu.options[1][1]); pick(b, 'Buy it'); ok(next(b.items) == nil and heard(b, 'You have 0.'), 'not without marks')
+    local af, count = dofile(LUA .. 'prestige_af.lua'), 0
+    for job, list in pairs(af) do for _, piece in ipairs(list) do
+        count = count + 1; local price = piece[3] and 750 or 300
+        b.vars.XIFO_BATTLE_MARKS = price - 1; ok(not xi.prestige.buyAf(b, piece), 'one short'); b.vars.XIFO_BATTLE_MARKS = price + 5
+        b.free = 0; ok(not xi.prestige.buyAf(b, piece), 'no room'); b.free = 5; b.refuse = true; ok(not xi.prestige.buyAf(b, piece) and b.vars.XIFO_BATTLE_MARKS == price + 5, 'refused: nothing paid'); b.refuse = nil
+        ok(xi.prestige.buyAf(b, piece) and b.vars.XIFO_BATTLE_MARKS == 5 and b.items[piece[1]], 'bought'); b.vars.XIFO_BATTLE_MARKS = 5000; ok(not xi.prestige.buyAf(b, piece) and b.vars.XIFO_BATTLE_MARKS == 5000, 'not twice')
+    end end
+    ok(count > 100, 'all pieces: ' .. count)
+    for job = 1, 22 do if af[job] then b.mjob = job; npc.onTrigger(b); pick(b, 'Armor for '); for _ = 1, 8 do if b.menu.options[#b.menu.options - 1][1] == 'More...' then pick(b, 'More...') end end end end -- (every page fits)
+    npc.onTrigger(b); pick(b, 'another job'); for _ = 1, 9 do if b.menu.options[#b.menu.options - 1][1] == 'More...' then pick(b, 'More...') end end; pick(b, 'Back to the start'); pick(b, 'MNK'); pick(b, 'Back'); b.said = {}; pick(b, 'How do I earn'); ok(heard(b, '300, 500, 750, 1000, 1500'), 'how')
+    local w = entity(1, 901, 'Winner'); w.jobs = { [8] = 75 }; ok(xi.prestige.start(w, 8, 0) and w.vars.XIFO_BATTLE_MARKS == 300, 'Prestige 1 pays on such a server')
+    ok(not start({}, function(t) t.AF_VENDOR = false end) and not xi.prestige.hasMarks(), 'turned off')
+    ok(start({}, function(t) t.AF_VENDOR, t.AF_COST, t.AF_PLUS_COST, t.AF_NPC = nil, nil, nil, nil end) and f.AF_COST == 300 and f.AF_PLUS_COST == 750, 'a settings file from before gets it too')
+    start({}, function(t) t.NPC = { name = 'Emeritus', zone = 'UPPER_JEUNO', x = -96.0, y = 0.0, z = 167.5, rot = 128 } end); ok(f.NPC.zone == 'RULUDE_GARDENS' and all.Emeritus.x == -6.28, 'an old file: Emeritus moves along')
+    start({}, function(t) t.NPC = { name = 'Emeritus', zone = 'UPPER_JEUNO', x = -90, y = 0, z = 160, rot = 1 } end); ok(f.NPC.x == -90, 'a spot of the owner\'s own stays'); f.NPC = nil
+    package.preload['modules/prestige/lua/prestige_af'] = function() error('gone') end; package.loaded['modules/prestige/lua/prestige_af'] = nil
+    ok(not start({}) and all.Emeritus and not xi.prestige.hasMarks(), 'without its list: no vendor, no marks, the rest works')
 end
 io.write('ALL PASSED: ', n, ' checks\n')
