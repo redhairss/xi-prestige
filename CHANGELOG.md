@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5 (28 December 2026)
+
+- Supports Forever v0.5.10. Nothing else changed.
+
 ## 0.4.4 (27 December 2026)
 
 - **Fixed:** `!prestige page` without the Mistglass add-on filled your chat with raw data. Now it shows where your job stands, as text.

@@ -184,7 +184,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.4.4'
+X.VERSION = '0.4.5'
 
 -- Battle Marks are paid only where the battle_marks module is loaded and on
 X.hasMarks = function()
