@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 (30 December 2026)
+
+- Fixed: perks that work under half HP didn't start when you changed jobs without leaving the area. They waited for the next zone line or login. Now they start within a minute.
+- Your settings file is kept.
+
 ## 0.7.0 (29 December 2026)
 
 - **New: works with the Kingdom of Altonis mod.** Its Time Mage can be prestiged like any other job. It gives Magic Accuracy +2/4/6/8/10 on every job, and Snapshot +5% at Prestige 5. It has three perks and a rival of its own. Thanks to 35Mill_ for picking the bonuses.

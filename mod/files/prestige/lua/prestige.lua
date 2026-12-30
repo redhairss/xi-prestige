@@ -311,7 +311,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.7.0'
+X.VERSION = '0.7.1'
 
 -- the Artifact armor our own AF Exchange sells
 local AF = {}
@@ -909,6 +909,8 @@ X.refresh = function(entity)
     return changed
 end
 
+local watchHealth -- (further down)
+
 -- every minute while you are in an area: the Reraise capstone put back after it was used, and a run's boosts put on or
 -- taken off if you changed jobs without leaving. Once per body (a zone line makes a new one).
 local function keepUp(player, again)
@@ -927,7 +929,7 @@ end
 -----------------------------------
 -- low HP perks: your HP is looked at every 3 seconds, only while the main job has one
 -----------------------------------
-local function watchHealth(player, again)
+watchHealth = function(player, again)
     if not again and player:getLocalVar('PRESTIGE_LOW') ~= 0 then
         return
     end

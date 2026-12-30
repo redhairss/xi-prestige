@@ -232,6 +232,12 @@ k.mjob = 1; X.refresh(k); ok(k.mods[M.ALL_WSDMG_ALL_HITS] == 0 and k.mods[M.ATT]
 ok(not X.resetPerks(k, 8) and heard(k, 'costs 200 Battle Marks. You have 0.'), 'taking back costs marks'); k.vars.XIFO_BATTLE_MARKS = 250
 ok(X.resetPerks(k, 8) and k.vars.XIFO_BATTLE_MARKS == 50 and k.mods[M.ALL_WSDMG_ALL_HITS] == 0 and select(2, X.perks(k, 8)) == 1, 'taken back'); ok(not X.resetPerks(k, 8) and k.vars.XIFO_BATTLE_MARKS == 50, 'nothing twice')
 -- the low HP one: on under half, off again
+do -- a job change without a zone line: the minute's check starts the low HP watch (0.7.1; before, only a login or a zone line did)
+    local z = entity(1, 87, 'Changer'); z.jobs = { [8] = 75, [1] = 75 }; z.vars.PRESTIGE_DRK, z.vars.PRESTIGE_DRK_PERKS = 1, 1; z.mjob = 1; TIMERS, MINUTES = {}, {}
+    xi.player.onGameIn(z, false, false); local t = table.remove(TIMERS, 1); t[2](z); local mine; for _, q in ipairs(MINUTES) do if q[1] == z then mine = q end end
+    ok(mine and #TIMERS == 0 and X.perks(z, 8)[3] == 1, 'on another job: no watch'); z.mjob = 8; mine[2](z); ok(#TIMERS == 1, 'back on the job: the watch starts within a minute')
+    z.hpp = 30; t = table.remove(TIMERS); t[2](z); ok(z.mods[M.HASTE_ABILITY] == 500, 'and the perk works'); TIMERS, MINUTES = {}, {}
+end
 MINUTES = nil; local before = #TIMERS; ok(X.choosePerk(k, 8, 3) and #TIMERS == before + 1 and (k.mods[M.HASTE_ABILITY] or 0) == 0, 'Bloodrush waits'); local function tick() local t = table.remove(TIMERS); t[2](t[1]) end
 k.hpp = 49; tick(); ok(k.mods[M.HASTE_ABILITY] == 500, 'under half'); k.hpp = 0; tick(); ok(k.mods[M.HASTE_ABILITY] == 0, 'not when knocked out'); k.hpp = 30; tick(); k.hpp = 80; tick(); ok(k.mods[M.HASTE_ABILITY] == 0 and #TIMERS == before + 1, 'healed, one watch')
 k.vars.XIFO_BATTLE_MARKS = 200; X.resetPerks(k, 8); tick(); ok(#TIMERS == before, 'the watch ends with the perk')
