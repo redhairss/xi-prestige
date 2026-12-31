@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, on all 18 jobs, plus Dancer, Scholar, Geomancer and Rune Fencer when your server has them switched on.
 
-> Version 0.7.1, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.8.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -119,6 +119,13 @@ Each run has four milestones. Each one pays Battle Marks once and adds a boost f
 
 If you're in the middle of a run when you update, you get what you've already passed at your next login. `!prestige` shows your boosts and the next reward. Change them in `MILESTONES` in the settings (`{ }` = none).
 
+## Handy things
+
+- **Your gear comes back.** What you wear when you prestige a job is remembered. When that job is back at 75, it goes back on by itself, once you're not fighting. It has to be in your inventory or a Mog Wardrobe; you're told what's missing, and `!prestige gear` tries again. `!prestige gear off` stops it from happening by itself. For the whole server: `GEAR_BACK = false` in the settings.
+- **Race yourself.** At levels 15, 30, 45, 60 and 75 of a run you hear how long it took so far, and how that compares with your fastest finished run **of the same rank**, on any job. (Each rank levels slower, so other ranks wouldn't be fair.) Runs from before 0.8.0 can only be compared at 75.
+- **What next?** `!prestige next` lists the jobs that are ready, the ones that wait for more jobs at 75, the ones on their way back, and the closest others. Emeritus has it under "More...".
+- **Perk points you forgot.** When you log in you hear about unspent points on all your jobs, and after a job change about that job's.
+
 ## Rates
 
 A run (leveling a prestiged job back to 75) gets a share of your server's own EXP rate, smaller each rank:
@@ -147,6 +154,8 @@ Mistglass asks the server with `!prestige mg` and reads the answer out of the ch
 ## Commands
 
 - `!prestige`: where your job stands, and what's missing for the next rank
+- `!prestige next`: which jobs are ready, and what the others still need
+- `!prestige gear`: puts on what you wore before you prestiged this job (`off` / `on`: by itself or not)
 - `!prestige bonuses`: what you have
 - `!prestige history`: when you reached each rank, how long each run took, your best run, and the run you're on
 - `!prestige check`: whether everything Prestige needs is on this server (see **Keeping it working**)

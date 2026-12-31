@@ -13,6 +13,9 @@
 -- the fastest, PRESTIGE_<JOB>_DONE = the rank whose run is finished,
 -- PRESTIGE_<JOB>_PERKS = points in its three perks (three digits), PRESTIGE_<JOB>_RVW / _RVAT / _RVL = the rival's defeats
 -- this run, when it is due, and how often it beat you since; PRESTIGE_RIVAL_WON / _LOST = the score of all time, PRESTIGE_RIVAL_OFF = 1: turned off by the player.
+-- PRESTIGE_<JOB>_S<level> = this run's time at 15, 30, 45 and 60; PRESTIGE_BR<rank>_<level> = the same of your fastest run of that rank;
+-- PRESTIGE_<JOB>_G0 to _G7 = what you wore when you prestiged it (two pieces each), PRESTIGE_<JOB>_GP = 1: still to be put back on,
+-- PRESTIGE_GEAR_OFF = 1: not by itself; PRESTIGE_PERK_JOB = the job last looked at for unspent perk points.
 -- PRESTIGE_<JOB>_MS = the last milestone reached (rank * 1000 + level). !prestige history shows them; Mistglass gets them as H lines.
 --
 -- Self-check (0.3.0): at server start and at the first log in, everything this relies on is looked for. Anything
@@ -91,6 +94,7 @@ S.JOBS_NEEDED = S.JOBS_NEEDED or { 1, 3, 5, 8, 12 }
 S.MARKS = S.MARKS or { 300, 500, 750, 1000, 1500 }
 S.STARS = S.STARS or { 1, 3, 6, 10, 18 }
 if S.AF_VENDOR == nil then S.AF_VENDOR = true end
+if S.GEAR_BACK == nil then S.GEAR_BACK = true end
 S.AF_COST = tonumber(S.AF_COST) or 300
 S.AF_PLUS_COST = tonumber(S.AF_PLUS_COST) or 750
 S.AF_NPC = S.AF_NPC or { name = 'AF Exchange', zone = 'RULUDE_GARDENS', x = 6.24, y = 3.0, z = -8.73, rot = 179 }
@@ -311,7 +315,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.7.1'
+X.VERSION = '0.8.0'
 
 -- the Artifact armor our own AF Exchange sells
 local AF = {}
@@ -364,7 +368,8 @@ local PLAYER_NICE = { delExp = 'the exp left over is not cleared', printToArea =
     addTitle = 'no title', setTitle = 'the title is not put on', getPlaytime = 'runs are timed by the clock, not play time',
     addStatusEffect = 'no auto-Reraise', recalculateStats = '',
     checkKillCredit = 'every kill counts for perks and the rival', addHP = 'no HP perks', addMP = 'no MP perks',
-    addTP = 'no TP perks', getHPP = 'no low HP perks', getZone = 'no rival', getXPos = 'no rival' }
+    addTP = 'no TP perks', equipItem = 'your gear is not put back on', canEquipItem = 'your gear is not put back on',
+    getEquipID = 'your gear is not remembered', findItem = 'your gear is not put back on', getHPP = 'no low HP perks', getZone = 'no rival', getXPos = 'no rival' }
 
 local function has(obj, key)
     local ok, v = pcall(function() return obj[key] end)
@@ -555,6 +560,8 @@ local function var(name, what)
     return 'PRESTIGE_' .. (name or 'NONE') .. '_' .. what
 end
 
+X.CHECKS = { 15, 30, 45, 60 }
+
 -- { on = { [rank] = os.time }, took = { [rank] = seconds }, best = seconds or 0, run = seconds so far or nil }
 X.history = function(player, job)
     local name = JOBS[job]
@@ -580,7 +587,51 @@ local function startRun(player, job, rank)
     player:setCharVar(var(name, 'MS'), 0)
     player:setCharVar(var(name, 'RVW'), 0)
     player:setCharVar(var(name, 'RVAT'), 0)
+    for _, level in ipairs(X.CHECKS) do
+        player:setCharVar(var(name, 'S' .. level), 0)
+    end
+
     player:setCharVar(var(name, 'RUN'), playClock(player) + 1)
+end
+
+-- Racing yourself: every rank levels slower than the one before, so a run is only compared with your fastest finished
+-- run of the same rank, on any job. Returns its seconds and its job's name, or nil.
+X.fastest = function(player, rank, notJob)
+    local best, who
+    for job, name in eachJob() do
+        local took = job ~= notJob and player:getCharVar(var(name, 'T' .. rank)) or 0
+        if took > 0 and (not best or took < best) then
+            best, who = took, name
+        end
+    end
+
+    return best, who
+end
+
+local function raceText(mine, theirs)
+    local diff = mine - theirs
+    if math.abs(diff) < 60 then
+        return 'level with'
+    end
+
+    return string.format('%s %s', X.duration(math.abs(diff)), diff < 0 and 'faster than' or 'slower than')
+end
+
+-- the time at levels 15, 30, 45 and 60 of a run, against that fastest run
+X.split = function(player)
+    local job = player:getMainJob()
+    local name, rank, level = JOBS[job], X.rank(player, job), player:getJobLevel(job)
+    local start = player:getCharVar(var(name, 'RUN'))
+    for _, check in ipairs(X.CHECKS) do
+        -- (only on the level itself: a run that was past it when this came has no time for it)
+        if level == check and start > 0 and player:getCharVar(var(name, 'S' .. check)) == 0 then
+            local mine = math.max(1, playClock(player) - (start - 1))
+            player:setCharVar(var(name, 'S' .. check), mine)
+            local theirs = player:getCharVar(string.format('PRESTIGE_BR%d_%d', rank, check))
+            tell(player, string.format('%s level %d after %s of play%s.', name, check, X.duration(mine),
+                theirs > 0 and string.format(': %s your fastest Prestige %d run', raceText(mine, theirs), rank) or ''))
+        end
+    end
 end
 
 -- the run of the main job is over when it reaches the level again: its time, and whether it is the best
@@ -742,6 +793,35 @@ local PERK_MOST = 3
 local function perkText(perk, points)
     points = math.max(1, math.min(PERK_MOST, points))
     return string.format(perk[4], (perk[5] or perk[3])[points])
+end
+
+-- a reminder of unspent points: at a log in and when the job is another one than last time, not at every zone line
+X.remindPerks = function(player, login)
+    local job = player:getMainJob()
+    local _, free = X.perks(player, job)
+    if login or player:getCharVar('PRESTIGE_PERK_JOB') ~= job then
+        if X.prestiged(player) > 0 then
+            player:setCharVar('PRESTIGE_PERK_JOB', job)
+        end
+
+        if free > 0 then
+            tell(player, string.format('%s has %d perk point%s to spend: !prestige perks', JOBS[job], free, free == 1 and '' or 's'))
+        end
+    end
+
+    if login then
+        local others = {}
+        for other, name in eachJob() do
+            local _, left = X.perks(player, other)
+            if other ~= job and left > 0 then
+                others[#others + 1] = name .. ' ' .. left
+            end
+        end
+
+        if #others > 0 then
+            tell(player, 'Perk points to spend on your other jobs: ' .. table.concat(others, ', ') .. '.')
+        end
+    end
 end
 
 -- fn(stat or KILL_ word, amount, low HP only) for every perk of the main job that has points
@@ -922,6 +1002,7 @@ local function keepUp(player, again)
     player:timer(60000, function(p)
         pcall(X.refresh, p)
         pcall(watchHealth, p)
+        pcall(X.remindPerks, p, false)
         keepUp(p, true)
     end)
 end
@@ -1142,6 +1223,182 @@ local function reward(player, job, rank)
     end
 end
 
+-----------------------------------
+-- gear memory: what you wore when you prestiged a job is put back on when it reaches the level again
+-----------------------------------
+local BAGS = { 0, 8, 10, 11, 12, 13, 14, 15, 16 } -- the inventory and the Mog Wardrobes: what can be worn from
+local ID_MOST = 32768                             -- (two pieces in one char var)
+
+local function wornNow(player)
+    local worn, any = {}, false
+    for slot = 0, 15 do
+        local ok, id = pcall(function() return player:getEquipID(slot) end)
+        id = ok and tonumber(id) or 0
+        worn[slot] = id > 0 and id < ID_MOST and id or 0
+        any = any or worn[slot] > 0
+    end
+
+    return any and worn or nil
+end
+
+local function keepGear(player, name, worn)
+    for i = 0, 7 do
+        player:setCharVar(var(name, 'G' .. i), worn[i * 2] * ID_MOST + worn[i * 2 + 1])
+    end
+end
+
+-- { [slot] = item id }, or nil when nothing was kept for the job
+X.gearOf = function(player, job)
+    local worn, any = {}, false
+    for i = 0, 7 do
+        local kept = player:getCharVar(var(JOBS[job], 'G' .. i))
+        worn[i * 2], worn[i * 2 + 1] = math.floor(kept / ID_MOST), kept % ID_MOST
+        any = any or kept > 0
+    end
+
+    return any and worn or nil
+end
+
+local function itemName(id)
+    local ok, name = pcall(function() return GetReadOnlyItem(id):getName() end)
+    name = ok and type(name) == 'string' and name ~= '' and name or 'item ' .. id
+    return (string.gsub(string.gsub(name, '_', ' '), '(%a)([%w\']*)', function(a, b) return string.upper(a) .. b end))
+end
+
+-- the bag to wear it from, or nil. A copy another slot is wearing doesn't count: two of the same ring need two (from one
+-- bag, the server takes the one that isn't worn).
+local function bagWith(player, id, slot)
+    local used = {}
+    for other = 0, 15 do
+        if other ~= slot and player:getEquipID(other) == id then
+            local ok, bag = pcall(function() return player:getEquippedItem(other):getLocationID() end)
+            bag = ok and bag or 0
+            used[bag] = (used[bag] or 0) + 1
+        end
+    end
+
+    for _, bag in ipairs(BAGS) do
+        if player:findItem(id, bag) then
+            local ok, all = pcall(function() return player:findItems(id, bag) end)
+            if (ok and type(all) == 'table' and #all or 1) > (used[bag] or 0) then
+                return bag
+            end
+        end
+    end
+end
+
+-- puts the kept gear of the main job on. Slots that were empty then are left as they are. Returns pieces on, pieces not.
+X.wearGear = function(player)
+    local worn = X.gearOf(player, player:getMainJob())
+    if not worn then
+        return nil
+    end
+
+    local on, away, cannot = 0, {}, {}
+    for slot = 0, 15 do -- (the main weapon before the shield or grip)
+        local id = worn[slot]
+        if id > 0 and player:getEquipID(slot) ~= id then
+            local bag = bagWith(player, id, slot)
+            if not bag then
+                away[#away + 1] = itemName(id)
+            elseif not player:canEquipItem(id, true) then
+                cannot[#cannot + 1] = itemName(id)
+            else
+                pcall(function() player:equipItem(id, bag, slot) end)
+            end
+        end
+    end
+
+    for slot = 0, 15 do
+        on = on + (worn[slot] > 0 and player:getEquipID(slot) == worn[slot] and 1 or 0)
+    end
+
+    return on, away, cannot
+end
+
+local function gearNow(player)
+    local on, away, cannot = X.wearGear(player)
+    if not on then
+        return false
+    end
+
+    tell(player, string.format('Your %s gear from before: %d piece%s on.', JOBS[player:getMainJob()], on, on == 1 and '' or 's'))
+    if #away > 0 then
+        tell(player, 'Not with you: ' .. table.concat(away, ', ') .. '. Fetch them and type !prestige gear.')
+    end
+
+    if #cannot > 0 then
+        tell(player, 'You can\'t wear these right now: ' .. table.concat(cannot, ', ') .. '.')
+    end
+
+    return true
+end
+
+-- (an auto-gear add-on that dresses the player would undo it at the next zone line: then it is only done when asked)
+local function dressedByOther(player)
+    local ok, off = pcall(function() return xi.autoGear.isOff(player) end)
+    return ok and not off
+end
+
+-- waits until you are not fighting: another weapon in a fight would cost your TP
+local function gearWhenFree(player)
+    if player:getLocalVar('PRESTIGE_GEAR') ~= 0 then
+        return
+    end
+
+    player:setLocalVar('PRESTIGE_GEAR', 1)
+    local function try(p)
+        local job = p:getMainJob()
+        local key = var(JOBS[job], 'GP')
+        if p:getCharVar(key) ~= 1 or p:getJobLevel(job) < NEED then
+            p:setLocalVar('PRESTIGE_GEAR', 0)
+        elseif p:isEngaged() or p:getHP() <= 0 or p:hasStatusEffect(xi.effect.LEVEL_SYNC) or p:hasStatusEffect(xi.effect.LEVEL_RESTRICTION) then
+            p:timer(5000, try)
+        else
+            p:setCharVar(key, 0)
+            p:setLocalVar('PRESTIGE_GEAR', 0)
+            gearNow(p)
+        end
+    end
+
+    player:timer(2000, try)
+end
+
+-- the run is over
+X.gearDue = function(player, job)
+    if not S.GEAR_BACK or not X.gearOf(player, job) then
+        return
+    elseif player:getCharVar('PRESTIGE_GEAR_OFF') == 1 then
+        return
+    elseif dressedByOther(player) then
+        tell(player, 'Auto-gear picks what you wear. !prestige gear puts on what you had before this run.')
+        return
+    end
+
+    player:setCharVar(var(JOBS[job], 'GP'), 1)
+    gearWhenFree(player)
+end
+
+-- after a log in or a zone line: still to do?
+X.gearAgain = function(player)
+    if JOBS[player:getMainJob()] and player:getCharVar(var(JOBS[player:getMainJob()], 'GP')) == 1 then
+        gearWhenFree(player)
+    end
+end
+
+-- !prestige gear (on, off)
+X.gearCommand = function(player, how)
+    if how == 'on' or how == 'off' then
+        player:setCharVar('PRESTIGE_GEAR_OFF', how == 'off' and 1 or 0)
+        tell(player, how == 'on' and 'When a run is done, the gear you wore before it goes back on by itself.'
+            or 'Your gear is not put back by itself any more. It is still remembered: !prestige gear puts it on.')
+    elseif player:isEngaged() then
+        tell(player, 'Not while you are fighting.')
+    elseif not gearNow(player) then
+        tell(player, 'No gear is remembered for this job. That happens when you prestige it.')
+    end
+end
+
 X.start = function(player, job, rank)
     -- the answer may come long after the question: everything is asked again
     if player:getMainJob() ~= job or X.rank(player, job) ~= rank then
@@ -1158,6 +1415,7 @@ X.start = function(player, job, rank)
     local name = JOBS[job]
     local var = 'PRESTIGE_' .. name
     local starsBefore = X.stars(player)
+    local okGear, worn = pcall(wornNow, player) -- (setLevel takes it off)
     -- the rank first: if the server stopped halfway, you would have a rank too many and not a level too few
     player:setCharVar(var, rank + 1)
     local ok, err = pcall(function() player:setLevel(1) end)
@@ -1175,6 +1433,11 @@ X.start = function(player, job, rank)
     end)
 
     pcall(startRun, player, job, rank + 1)
+    if S.GEAR_BACK and okGear and worn and pcall(keepGear, player, name, worn) then
+        tell(player, 'What you were wearing is remembered. Keep it: at level ' .. NEED .. ' it goes back on.')
+    end
+
+    player:setCharVar(var .. '_GP', 0)
     X.refresh(player)
     log(string.format('%s: %s is now Prestige %d', player:getName(), name, rank + 1))
     tell(player, string.format('%s is now Prestige %d, and starts again at level 1!', name, rank + 1))
@@ -1216,6 +1479,7 @@ X.levelUp = function(player)
         return false
     end
 
+    pcall(X.split, player)
     if X.payMilestones(player) > 0 then
         X.refresh(player)
     end
@@ -1224,7 +1488,14 @@ X.levelUp = function(player)
         return false
     end
 
+    local record, whose = X.fastest(player, rank, job)
     local took, best = finishRun(player, job, rank)
+    if took and (not record or took < record) then -- (the one to beat from now on; 0: no time for that level)
+        for _, check in ipairs(X.CHECKS) do
+            player:setCharVar(string.format('PRESTIGE_BR%d_%d', rank, check), player:getCharVar(var(name, 'S' .. check)))
+        end
+    end
+
     player:setCharVar(var(name, 'DONE'), rank)
     X.refresh(player)   -- (the run's boosts end)
     log(string.format('%s: %s run after Prestige %d is done%s', player:getName(), name, rank,
@@ -1232,9 +1503,14 @@ X.levelUp = function(player)
     if took then
         tell(player, string.format('%s is back to %d! Your Prestige %d run took %s of play%s.', name, NEED, rank, X.duration(took),
             took == best and ' (your best ' .. name .. ' run yet)' or ', best ' .. X.duration(best)))
+        if record then
+            tell(player, string.format('That is %s your fastest Prestige %d run so far (%s, %s).', raceText(took, record), rank, whose, X.duration(record)))
+        end
     else
         tell(player, string.format('%s is back to %d! Your Prestige %d run is done.', name, NEED, rank))
     end
+
+    pcall(X.gearDue, player, job)
 
     if S.ANNOUNCE then
         announce(player, string.format('%s has finished a Prestige %d run on %s%s!', player:getName(), rank, name,
@@ -1891,6 +2167,68 @@ local function showStatus(player)
     end
 end
 
+-- !prestige next: where every job stands, the ones you can do now first
+X.showNext = function(player)
+    if X.paused then
+        tell(player, 'Prestiging is paused on this server. !prestige check says why.')
+        return
+    end
+
+    local have = jobsReady(player)
+    local ready, wait, back, close, done, least = {}, {}, {}, {}, {}, nil
+    for job, name in eachJob() do
+        local rank, level = X.rank(player, job), isOpen(job) and player:getJobLevel(job) or 0
+        local need = tonumber(S.JOBS_NEEDED[rank + 1]) or lastJob()
+        if level <= 0 then
+            -- (not open here, or never unlocked)
+        elseif level < NEED and rank > 0 and not X.finished(player, job) then
+            back[#back + 1] = string.format('%s %d', name, level)
+        elseif rank >= MAX_RANK then
+            done[#done + 1] = name
+        elseif level < NEED then
+            close[#close + 1] = { name, level }
+        elseif have >= need then
+            ready[#ready + 1] = string.format('%s (Prestige %d)', name, rank + 1)
+        else
+            wait[#wait + 1] = string.format('%s (Prestige %d: %d jobs)', name, rank + 1, need)
+            least = math.min(least or need, need)
+        end
+    end
+
+    tell(player, #ready > 0 and 'Ready now: ' .. table.concat(ready, ', ') .. '. See ' .. S.NPC.name .. ' in ' .. npcPlace() .. ', on that job.'
+        or 'No job is ready to prestige right now.')
+    if #wait > 0 then
+        tell(player, string.format('At %d, but waiting for more jobs that reached it: %s. You have %d, so %d more for the next one.', NEED,
+            table.concat(wait, ', '), have, least - have))
+    end
+
+    if #back > 0 then
+        tell(player, string.format('On the way back to %d: %s.', NEED, table.concat(back, ', ')))
+    end
+
+    if #close > 0 then
+        table.sort(close, function(a, b) return a[2] > b[2] or a[2] == b[2] and a[1] < b[1] end)
+        local near = {}
+        for i = 1, math.min(5, #close) do
+            near[i] = close[i][1] .. ' ' .. close[i][2]
+        end
+
+        tell(player, string.format('Closest to %d after that: %s.', NEED, table.concat(near, ', ')))
+    end
+
+    if #done > 0 then
+        tell(player, 'All five ranks: ' .. table.concat(done, ', ') .. '.')
+    end
+
+    local jobs = X.prestiged(player)
+    for _, stars in ipairs(S.STARS) do
+        if stars > jobs then
+            tell(player, string.format('Your next star comes at %d prestiged jobs. You have %d.', stars, jobs))
+            break
+        end
+    end
+end
+
 local function menu(player, title, options)
     local out = {}
     for i, o in ipairs(options) do
@@ -2051,6 +2389,7 @@ npcMenu = function(player)
         { 'My progress', progress },
         { 'More...', function(p)
             menu(p, 'Prestige', {
+                { 'What can I do next?', X.showNext },
                 { 'My bonuses', showBonuses },
                 { 'My history', showHistory },
                 { 'What each job gives', showRewards },
@@ -2078,6 +2417,10 @@ xi.module.registerCommand('prestige', {
             else
                 X.showRival(player)
             end
+        elseif what == 'next' then
+            X.showNext(player)
+        elseif what == 'gear' then
+            X.gearCommand(player, how)
         elseif what == 'history' then
             showHistory(player)
         elseif what == 'check' then
@@ -2102,6 +2445,7 @@ xi.module.registerCommand('prestige', {
         else
             showStatus(player)
             tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
+            tell(player, '!prestige next: which jobs are ready, and what the others need.   !prestige gear: puts on what you wore before you prestiged this job.')
             tell(player, '!prestige perks: spend your perk points.   !prestige rival: who is after you, and the score.')
             tell(player, '!prestige rival off (or on): turns your rival off or on.   !prestige page: the full page (with Mistglass).   !prestige check: is everything working?')
         end
@@ -2252,10 +2596,8 @@ m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
             if p:getObjType() == xi.objType.PC and not isBot(p) then
                 watchHealth(p)
                 X.settleRival(p)
-                local _, free = X.perks(p, p:getMainJob())
-                if free > 0 and not zoning then
-                    tell(p, string.format('%s has %d perk point%s to spend: !prestige perks', JOBS[p:getMainJob()], free, free == 1 and '' or 's'))
-                end
+                X.remindPerks(p, not zoning)
+                X.gearAgain(p)
             end
         end)
         if not ok then

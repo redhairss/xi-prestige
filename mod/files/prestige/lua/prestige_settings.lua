@@ -21,6 +21,7 @@ return {
     AF_COST = 300,                      -- Battle Marks for an Artifact piece
     AF_PLUS_COST = 750,                 -- and for a +1 piece
     AF_NPC = { name = 'AF Exchange', zone = 'RULUDE_GARDENS', x = 6.24, y = 3.0, z = -8.73, rot = 179 },
+    GEAR_BACK = true,                   -- what you wore when you prestiged a job goes back on when it is at NEED_LEVEL again
     TITLE = true,                       -- Prestige 1 on a job gives its "Paragon of <Job> Excellence" title, worn at once
     ANNOUNCE = true,                    -- tell the whole server when someone prestiges
     STARS = { 1, 3, 6, 10, 18 },        -- the stars by your name (Mistglass draws them): how many different jobs you

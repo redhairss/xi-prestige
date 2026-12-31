@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 (31 December 2026)
+
+- **New: your gear comes back.** What you wore when you prestiged a job goes back on when that job is 75 again. Missing pieces are named, and `!prestige gear` tries again. `!prestige gear off` turns it off for you. It works for jobs you prestige from now on.
+- **New: race yourself.** At levels 15, 30, 45, 60 and 75 you hear your time, and how it compares with your fastest run of the same rank on any job.
+- **New: `!prestige next`** shows which jobs are ready and what the others still need. Emeritus has it under "More...".
+- **Better perk reminder:** at login it names all your jobs with unspent points, not only the one you're on. It also reminds you after a job change.
+- Your settings file is kept.
+
 ## 0.7.1 (30 December 2026)
 
 - Fixed: perks that work under half HP didn't start when you changed jobs without leaving the area. They waited for the next zone line or login. Now they start within a minute.

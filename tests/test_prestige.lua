@@ -441,4 +441,81 @@ do -- the AF Exchange: only where no battle_marks module is; every piece can be 
     package.preload['modules/prestige/lua/prestige_af'] = function() error('gone') end; package.loaded['modules/prestige/lua/prestige_af'] = nil
     ok(not start({}) and all.Emeritus and not xi.prestige.hasMarks(), 'without its list: no vendor, no marks, the rest works')
 end
+do -- gear memory, racing your fastest run, what next, and the perk reminder (0.8.0)
+    package.preload['modules/prestige/lua/prestige_af'] = nil
+    local f = dofile(LUA .. 'prestige_settings.lua'); package.loaded['modules/prestige/lua/prestige_settings'] = f
+    xi.battleMarks = true; xi.server.onServerStart = function() end; xi.module.commandRegistry = {}
+    local X, before = nil, xi.player.onGameIn; local made = dofile(LUA .. 'prestige.lua'); X = xi.prestige
+    local cmd; for _, c in ipairs(xi.module.commandRegistry) do if c.name == 'prestige' then cmd = c.command end end
+    local gameIn; for _, o in ipairs(made.overrides) do if (o[1] or o.name) == 'xi.player.onGameIn' then gameIn = o[2] or o.func end end
+    setfenv(gameIn, setmetatable({ super = function() end }, { __index = _G }))
+    GetReadOnlyItem = function(id) return { getName = function() return id == 500 and 'abyss_burgeonet' or 'thing_' .. id end } end
+    local id = 2000
+    local function dressed(jobs, bags, on)
+        id = id + 1; local e = entity(1, id, 'Dressed'); e.mjob, e.jobs, e.bags, e.on, e.hp, e.calls = 8, jobs, bags, on, 100, 0
+        function e:getHP() return self.hp end
+        function e:getEquipID(s) return self.on[s] and self.on[s][1] or 0 end
+        function e:getEquippedItem(s) local w = self.on[s]; return w and { getLocationID = function() return w[2] end } or nil end
+        function e:findItem(i, bag) return self.bags[bag] and self.bags[bag][i] and {} or nil end
+        function e:findItems(i, bag) local t = {}; for n = 1, self.bags[bag] and self.bags[bag][i] or 0 do t[n] = {} end return t end
+        function e:canEquipItem(i) return self:getMainLvl() >= (self.need and self.need[i] or 75) end
+        function e:equipItem(i, bag, s) assert(self.bags[bag][i], 'not in that bag'); assert(not self.fighting, 'in a fight'); self.calls = self.calls + 1; if i ~= self.clash then self.on[s] = { i, bag } end end
+        function e:setLevel(l) self.jobs[self.mjob] = l; self.on = {} end
+        return e
+    end
+    local function to(e, l) e.jobs[8] = l; X.levelUp(e) end
+    local function full() return { [0] = { [100] = 1, [500] = 1, [700] = 1 }, [8] = { [600] = 1 }, [10] = { [700] = 1 } } end
+    local function worn() return { [0] = { 100, 0 }, [4] = { 500, 0 }, [5] = { 600, 8 }, [13] = { 700, 0 }, [14] = { 700, 10 } } end
+    -- there and back
+    local e = dressed({ [8] = 75 }, full(), worn()); ok(X.start(e, 8, 0) and next(e.on) == nil and heard(e, 'is remembered'), 'taken off, remembered'); run()
+    local g = X.gearOf(e, 8); ok(g[0] == 100 and g[4] == 500 and g[5] == 600 and g[13] == 700 and g[14] == 700 and g[1] == 0, 'every slot kept')
+    for k, v in pairs(e.vars) do ok(v >= 0 and v < 2 ^ 31, 'fits in a char var: ' .. k) end
+    for l = 2, 74 do to(e, l); run() end; ok(e.calls == 0, 'nothing on the way')
+    e.on = { [4] = { 9, 0 }, [6] = { 11, 0 } }; e.fighting = true; to(e, 75)
+    for _ = 1, 5 do local t = table.remove(TIMERS, 1); t[2](t[1]) end; ok(e.calls == 0 and #TIMERS == 1, 'waits for the fight to end')
+    e.fighting = nil; e.said = {}; run(); ok(e.on[0][1] == 100 and e.on[4][1] == 500 and e.on[5][2] == 8 and e.on[13][2] == 0 and e.on[14][2] == 10, 'all back on, two of the same ring from two bags')
+    ok(e.on[6][1] == 11, 'a slot that was empty then stays as it is'); ok(heard(e, 'gear from before: 5 pieces on') and not heard(e, 'Not with you'), 'says so'); ok(e.vars.PRESTIGE_DRK_GP == 0, 'once')
+    local c = e.calls; X.gearAgain(e); run(); ok(e.calls == c, 'not again at a zone line'); cmd.onTrigger(e, 'gear'); ok(e.calls == c, 'nothing to do when it is all on')
+    -- pieces that are gone, too high, or refused by the game
+    e = dressed({ [8] = 75 }, full(), worn()); X.start(e, 8, 0); run(); e.bags[0][500] = nil; e.bags[10] = nil; e.need = { [600] = 99 }; e.clash = 100; e.said = {}; to(e, 75); run()
+    ok(heard(e, 'Not with you: Abyss Burgeonet, Thing 700.') and heard(e, 'right now: Thing 600.') and heard(e, '1 piece on'), 'names what is missing'); ok(e.on[13][1] == 700 and not e.on[14], 'one ring is not worn twice')
+    e.bags[0][500] = 1; cmd.onTrigger(e, 'gear'); ok(e.on[4][1] == 500, 'fetched, and asked for')
+    e = dressed({ [8] = 75 }, { [0] = { [700] = 2 } }, { [13] = { 700, 0 }, [14] = { 700, 0 } }); X.start(e, 8, 0); to(e, 75); run(); ok(e.on[13] and e.on[14] and heard(e, '2 pieces on'), 'two of the same ring from one bag')
+    -- a zone line while it waits; another job by then
+    e = dressed({ [8] = 75, [1] = 75 }, full(), worn()); X.start(e, 8, 0); run(); e.fighting = true; to(e, 75); TIMERS, e.loc, e.fighting = {}, {}, nil; e.mjob = 1; gameIn(e, false, true); run(); ok(e.calls == 0 and e.vars.PRESTIGE_DRK_GP == 1, 'not on another job')
+    e.mjob, e.loc = 8, {}; gameIn(e, false, true); run(); ok(e.on[0][1] == 100 and e.vars.PRESTIGE_DRK_GP == 0, 'later, on that job')
+    -- turned off, by the player or the server; an auto-gear add-on; nothing worn
+    e = dressed({ [8] = 75 }, full(), worn()); cmd.onTrigger(e, 'gear', 'off'); X.start(e, 8, 0); to(e, 75); run(); ok(e.calls == 0, 'off'); cmd.onTrigger(e, 'gear', 'on'); ok(e.vars.PRESTIGE_GEAR_OFF == 0, 'on'); cmd.onTrigger(e, 'gear'); ok(e.on[0][1] == 100, 'still by hand')
+    f.GEAR_BACK = false; e = dressed({ [8] = 75 }, full(), worn()); X.start(e, 8, 0); ok(not X.gearOf(e, 8), 'off for the server'); f.GEAR_BACK = true
+    xi.autoGear = { isOff = function(q) return q.agOff end }; e = dressed({ [8] = 75 }, full(), worn()); X.start(e, 8, 0); to(e, 75); run(); ok(e.calls == 0 and heard(e, 'Auto-gear picks'), 'auto-gear goes first'); e.agOff = true; X.start(e, 8, 1)
+    e = dressed({ [8] = 75 }, full(), worn()); e.agOff = true; X.start(e, 8, 0); to(e, 75); run(); ok(e.on[0][1] == 100, 'auto-gear off for this player'); xi.autoGear = nil
+    e = dressed({ [8] = 75 }, full(), {}); X.start(e, 8, 0); ok(not X.gearOf(e, 8) and not heard(e, 'remembered'), 'nothing worn'); cmd.onTrigger(e, 'gear'); ok(heard(e, 'No gear is remembered'), 'says why')
+    e = dressed({ [8] = 75 }, full(), worn()); e.getEquipID = nil; ok(X.start(e, 8, 0) and e.vars.PRESTIGE_DRK == 1, 'a server without it still prestiges'); to(e, 75); run()
+
+    -- racing: only against the fastest run of the same rank
+    local function race(q, job, times) q.mjob = job; q.jobs[job] = 75; assert(X.start(q, job, X.rank(q, job))); local t0 = CLOCK
+        for i, l in ipairs({ 15, 30, 45, 60, 75 }) do CLOCK = t0 + times[i]; q.jobs[job] = l; q.said = {}; X.levelUp(q); X.levelUp(q); q['at' .. l] = q.said end; run() end
+    local r = dressed({ [8] = 75, [1] = 75, [7] = 75, [2] = 75 }, {}, {})
+    local function at(l, t) r.said = r['at' .. l]; return heard(r, t) end
+    race(r, 8, { 600, 1200, 1800, 2400, 3600 }); ok(at(15, 'DRK level 15 after 10m of play.') and not at(30, 'fastest') and not at(75, 'fastest'), 'the first run has nothing to race')
+    race(r, 1, { 300, 1210, 2400, 2500, 3000 }); ok(at(15, '5m faster than your fastest Prestige 1 run') and at(30, 'level with') and at(45, '10m slower than') and at(75, '10m faster than your fastest Prestige 1 run so far (DRK, 1h 00m)'), 'against the first')
+    race(r, 7, { 420, 1210, 2400, 2500, 4000 }); ok(at(15, '2m slower than') and at(75, '16m slower than your fastest Prestige 1 run so far (WAR, 50m)'), 'the fastest is the one to beat')
+    race(r, 2, { 200, 1210, 2400, 2500, 4000 }); ok(at(15, '1m faster than'), 'a slower run did not replace it')
+    race(r, 8, { 900, 1800, 2700, 3600, 9000 }); ok(not at(15, 'fastest') and not at(75, 'fastest'), 'another rank is not compared')
+    local n15 = 0; for _, t in ipairs(r.at15) do if t:find('of play', 1, true) then n15 = n15 + 1 end end; ok(n15 == 1, 'said once')
+    -- a run begun before this version, past 15 already
+    r = dressed({ [8] = 40 }, {}, {}); r.vars.PRESTIGE_DRK, r.vars.PRESTIGE_DRK_RUN = 1, CLOCK - 99; X.levelUp(r); ok(not heard(r, 'of play') and not r.vars.PRESTIGE_DRK_S15, 'no made-up times'); to(r, 45); ok(heard(r, 'DRK level 45 after'), 'the next one counts')
+
+    -- what next
+    local w = dressed({ [8] = 75, [1] = 75, [7] = 34, [2] = 60, [3] = 12, [4] = 1 }, {}, {}); w.vars.PRESTIGE_DRK, w.vars.PRESTIGE_DRK_DONE, w.vars.PRESTIGE_PLD = 1, 1, 1; w.said = {}; cmd.onTrigger(w, 'next')
+    ok(heard(w, 'Ready now: WAR (Prestige 1), DRK (Prestige 2). See Emeritus') and heard(w, 'On the way back to 75: PLD 34.') and heard(w, 'Closest to 75 after that: MNK 60, WHM 12, BLM 1.') and heard(w, 'next star comes at 3 prestiged jobs. You have 2.'), 'where every job stands')
+    w.vars.PRESTIGE_DRK, w.vars.PRESTIGE_DRK_DONE, w.jobs[1] = 2, 2, 50; w.said = {}; cmd.onTrigger(w, 'next'); ok(heard(w, 'No job is ready') and heard(w, 'DRK (Prestige 3: 5 jobs). You have 2, so 3 more'), 'waiting for more jobs')
+    w.vars.PRESTIGE_DRK = 5; w.said = {}; cmd.onTrigger(w, 'next'); ok(heard(w, 'All five ranks: DRK.'), 'done'); X.menu(w); pick(w, 'More'); pick(w, 'What can I do next'); ok(not w.menu, 'also at the NPC')
+    for job = 1, 18 do w.jobs[job] = 75 end; w.vars = {}; w.said = {}; cmd.onTrigger(w, 'next'); for _, t in ipairs(w.said) do ok(#t < 420, 'not too long for the chat: ' .. #t) end
+    -- perk points
+    local q = dressed({ [8] = 75, [1] = 75, [7] = 75 }, {}, {}); q.vars.PRESTIGE_DRK, q.vars.PRESTIGE_WAR, q.vars.PRESTIGE_WAR_PERKS = 2, 3, 100
+    local function login(zoning) q.loc, q.said = {}, {}; gameIn(q, false, zoning); run() end
+    login(false); ok(heard(q, 'DRK has 2 perk points') and heard(q, 'other jobs: WAR 2.'), 'at a log in, all jobs'); login(true); ok(not heard(q, 'perk point'), 'not at every zone line')
+    q.mjob = 1; login(true); ok(heard(q, 'WAR has 2 perk points') and not heard(q, 'other jobs'), 'after a job change'); login(true); ok(not heard(q, 'perk point'), 'once'); q.mjob = 7; login(true); ok(not heard(q, 'perk point'), 'a job without any'); q.mjob = 1; login(true); ok(heard(q, 'WAR has 2'), 'and back')
+end
 io.write('ALL PASSED: ', n, ' checks\n')
