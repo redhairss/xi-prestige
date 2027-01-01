@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (31 December 2026)
+
+- **New: job groups.** Every prestige rank now also counts for its job's group: Melee, Ranged and Pets, Support, or Nuke. Each group has four steps, and each step gives a bonus on every job, plus Battle Marks.
+- Ranks of the same job all count, but the steps also need two or three different jobs from the group.
+- **Ranks you already have count.** You get the bonuses and marks at your next login.
+- `!prestige groups` shows where each group stands and what its next step needs. Emeritus has it under "More...". Your history and the list of what each job gives moved one menu further.
+- Your settings file is kept. New settings: `GROUPS` and `GROUP_STEPS` (`GROUPS = {}` turns them off).
+
 ## 0.8.0 (31 December 2026)
 
 - **New: your gear comes back.** What you wore when you prestiged a job goes back on when that job is 75 again. Missing pieces are named, and `!prestige gear` tries again. `!prestige gear off` turns it off for you. It works for jobs you prestige from now on.

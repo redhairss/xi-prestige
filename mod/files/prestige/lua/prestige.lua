@@ -22,7 +22,7 @@
 -- missing is named in the map server log; if it is something prestiging needs, prestiging pauses (the NPC says so)
 -- instead of half working. Bonuses already earned keep working where they can.
 --
--- Kept in char vars: PRESTIGE_<JOB> = 0-5 (and the run records above). Nothing else is saved, and no database or program file is changed: with the
+-- Kept in char vars: PRESTIGE_<JOB> = 0-5, PRESTIGE_GROUP_<KEY> = the group step paid (and the run records above). Nothing else is saved, and no database or program file is changed: with the
 -- mod off the bonuses are gone, your jobs stay at the level they have, and the ranks come back when it is on again.
 -- For other add-ons: xi.prestige.rank(player, job), xi.prestige.running(player), xi.prestige.bonuses(player).
 -- GPL-3.0
@@ -292,6 +292,20 @@ if (tonumber(S.BONUS_SET) or 1) < 4 then
     end
 end
 
+-- (job groups, for a settings file from before 0.9.0: the same as in the file)
+S.GROUP_STEPS = S.GROUP_STEPS or { { 3, 2, 150 }, { 6, 3, 300 }, { 10, 3, 500 }, { 15, 3, 1000 } }
+S.GROUPS = S.GROUPS or {
+    { key = 'MELEE', name = 'Melee', jobs = { 'WAR', 'MNK', 'THF', 'PLD', 'DRK', 'SAM', 'NIN', 'DRG', 'RUN' },
+      bonuses = { { 'ATT', 'Attack +%d', { 5, 10, 15, 20 } } }, top = { 'DOUBLE_ATTACK', 2, 'Double Attack +2%' } },
+    { key = 'RANGED', name = 'Ranged and Pets', jobs = { 'RNG', 'COR', 'BST', 'PUP' },
+      bonuses = { { 'RATT', 'Ranged Attack +%d', { 5, 10, 15, 20 } } }, top = { 'CRITHITRATE', 2, 'Critical hit rate +2%' } },
+    { key = 'SUPPORT', name = 'Support', jobs = { 'WHM', 'RDM', 'BRD', 'DNC', 'GEO', 'TIM' },
+      bonuses = { { 'HP', 'Max HP +%d', { 10, 20, 30, 40 } }, { 'MP', 'Max MP +%d', { 10, 20, 30, 40 } } },
+      top = { 'ENH_MAGIC_DURATION', 10, 'Enhancing magic lasts 10% longer' } },
+    { key = 'NUKE', name = 'Nuke', jobs = { 'BLM', 'SMN', 'BLU', 'SCH' },
+      bonuses = { { 'MACC', 'Magic Accuracy +%d', { 2, 4, 6, 8 } } }, top = { 'MAGIC_CRITHITRATE', 2, 'Magic critical hit rate +2%' } },
+}
+
 S.RIVAL = S.RIVAL or {
     ON     = true,
     LEVELS = { { 20, 35 }, { 50, 65 } },
@@ -315,7 +329,7 @@ local MARKS_VAR = 'XIFO_BATTLE_MARKS'   -- (battle_marks.lua's)
 
 xi.prestige = xi.prestige or {}
 local X = xi.prestige
-X.VERSION = '0.8.0'
+X.VERSION = '0.9.0'
 
 -- the Artifact armor our own AF Exchange sells
 local AF = {}
@@ -551,6 +565,103 @@ X.stars = function(player)
     end
 
     return stars
+end
+
+-----------------------------------
+-- job groups: every rank of a job counts for its group, and a group's steps give a bonus on every job
+-----------------------------------
+-- a step's { ranks, different jobs, marks }; a group with fewer open jobs than that asks for all it has
+local function groupNeeds(step, open)
+    return tonumber(step[1]) or 0, math.min(tonumber(step[2]) or 1, math.max(1, open)), tonumber(step[3]) or 0
+end
+
+-- every group: { group = its settings, ranks = all its jobs' ranks added up, jobs = how many of them are prestiged, open, step }
+X.groups = function(player)
+    local ids, out = {}, {}
+    for job, name in eachJob() do
+        ids[name] = isOpen(job) and job or nil
+    end
+
+    for _, group in ipairs(S.GROUPS) do
+        local g = { group = group, ranks = 0, jobs = 0, open = 0, step = 0, names = {} }
+        for _, name in ipairs(group.jobs) do
+            if ids[name] then
+                local rank = X.rank(player, ids[name])
+                g.names[#g.names + 1] = name
+                g.open, g.ranks, g.jobs = g.open + 1, g.ranks + rank, g.jobs + (rank > 0 and 1 or 0)
+            end
+        end
+
+        for i, step in ipairs(S.GROUP_STEPS) do
+            local ranks, jobs = groupNeeds(step, g.open)
+            if g.step == i - 1 and g.ranks >= ranks and g.jobs >= jobs then
+                g.step = i
+            end
+        end
+
+        if g.open > 0 then
+            out[#out + 1] = g
+        end
+    end
+
+    return out
+end
+
+-- a group's bonuses at a step, as { stat, amount, how it is shown }
+local function groupGives(group, step)
+    local out = {}
+    for _, b in ipairs(step > 0 and group.bonuses or {}) do
+        local amount = tonumber(b[3][math.min(step, #b[3])]) or 0
+        if amount ~= 0 then
+            out[#out + 1] = { b[1], amount, string.format(b[2], amount) }
+        end
+    end
+
+    if group.top and step >= #S.GROUP_STEPS and step > 0 then
+        out[#out + 1] = group.top
+    end
+
+    return out
+end
+
+local function groupText(group, step)
+    local words = {}
+    for i, b in ipairs(groupGives(group, step)) do
+        words[i] = b[3]
+    end
+
+    return table.concat(words, ', ')
+end
+
+-- what a group's next step still needs, nil when it has them all
+local function groupNext(g)
+    local step = S.GROUP_STEPS[g.step + 1]
+    if not step then
+        return nil
+    end
+
+    local ranks, jobs = groupNeeds(step, g.open)
+    local parts = {}
+    if g.ranks < ranks then
+        parts[1] = string.format('%d more rank%s', ranks - g.ranks, ranks - g.ranks == 1 and '' or 's')
+    end
+
+    if g.jobs < jobs then
+        parts[#parts + 1] = string.format('%d more different job%s', jobs - g.jobs, jobs - g.jobs == 1 and '' or 's')
+    end
+
+    return table.concat(parts, ' and ')
+end
+
+-- the group a job is in, nil for none
+local function groupOf(player, job)
+    for _, g in ipairs(X.groups(player)) do
+        for _, name in ipairs(g.group.jobs) do
+            if name == JOBS[job] then
+                return g
+            end
+        end
+    end
 end
 
 -----------------------------------
@@ -872,6 +983,15 @@ X.bonuses = function(player)
         end
     end
 
+    for _, g in ipairs(X.groups(player)) do
+        for _, b in ipairs(groupGives(g.group, g.step)) do
+            local id = xi.mod[b[1]]
+            if id then
+                out[id] = (out[id] or 0) + (tonumber(b[2]) or 0)
+            end
+        end
+    end
+
     if X.running(player) then
         local at = X.milestone(player, player:getMainJob())
         for _, stone in ipairs(S.MILESTONES) do
@@ -939,6 +1059,11 @@ end
 
 for _, stone in ipairs(S.MILESTONES) do
     note(stone[3] or {})
+end
+
+for _, group in ipairs(S.GROUPS) do
+    note(group.bonuses or {})
+    note({ group.top })
 end
 
 note({ { 'EXP_BONUS' } })
@@ -1088,6 +1213,20 @@ X.sendData = function(player, full)
         end
     end
 
+    -- G: a group: which of how many, its name, step of steps, ranks and jobs now, those the next step needs (0: all done),
+    -- what it gives now, what the next step gives, its jobs (Mistglass 0.41.0)
+    local groups = X.groups(player)
+    for i, g in ipairs(groups) do
+        local ranks, jobs = 0, 0
+        if S.GROUP_STEPS[g.step + 1] then
+            ranks, jobs = groupNeeds(S.GROUP_STEPS[g.step + 1], g.open)
+        end
+
+        local function plain(text) return (text:gsub('|', '/')) end
+        mg(player, string.format('G|%d|%d|%s|%d|%d|%d|%d|%d|%d|%s|%s|%s', i, #groups, plain(g.group.name), g.step, #S.GROUP_STEPS, g.ranks, g.jobs,
+            ranks, jobs, plain(groupText(g.group, g.step)), ranks > 0 and plain(groupText(g.group, g.step + 1)) or '', list(g.names)))
+    end
+
     local rates = {}
     for rank = 1, MAX_RANK do
         rates[rank] = X.runRate(rank)
@@ -1163,6 +1302,15 @@ X.preview = function(player)
         end
     end
 
+    local g = groupOf(player, job)
+    if g and g.step < #S.GROUP_STEPS then
+        local step = S.GROUP_STEPS[g.step + 1]
+        local ranks, jobs = groupNeeds(step, g.open)
+        local there = g.ranks + 1 >= ranks and g.jobs + (at == 0 and 1 or 0) >= jobs
+        lines[#lines + 1] = there and string.format('Step %d of the %s group, on every job: %s.', g.step + 1, g.group.name, groupText(g.group, g.step + 1))
+            or string.format('A rank for the %s group: %d of %d for its next step.', g.group.name, math.min(g.ranks + 1, ranks), ranks)
+    end
+
     lines[#lines + 1] = string.format('Then %s levels back to %d at %sx experience (your other jobs keep the normal rate).',
         name, NEED, tostring(X.runRate(to)))
     local levels = {}
@@ -1221,6 +1369,36 @@ local function reward(player, job, rank)
     if S.ANNOUNCE then
         announce(player, string.format('%s has reached Prestige %d on %s!', player:getName(), rank, name))
     end
+end
+
+-- steps a group has reached that were not told and paid yet, each once (PRESTIGE_GROUP_<KEY> = the last one). At a log in
+-- (quiet) these are the ones from before 0.9.0: paid as well, but not news for the server.
+X.payGroups = function(player, quiet)
+    local reached = {}
+    for _, g in ipairs(X.groups(player)) do
+        local key = 'PRESTIGE_GROUP_' .. g.group.key
+        local had = player:getCharVar(key)
+        if g.step > had then
+            player:setCharVar(key, g.step)
+            reached[#reached + 1] = g
+            local marks = 0
+            for i = had + 1, g.step do
+                marks = marks + (tonumber(S.GROUP_STEPS[i][3]) or 0)
+            end
+
+            tell(player, string.format('%s group: step %d of %d! On every job, for good: %s.', g.group.name, g.step, #S.GROUP_STEPS, groupText(g.group, g.step)))
+            if marks > 0 and X.hasMarks() then
+                player:setCharVar(MARKS_VAR, player:getCharVar(MARKS_VAR) + marks)
+                tell(player, string.format('You earned %d Battle Marks (%d now).', marks, player:getCharVar(MARKS_VAR)))
+            end
+
+            if S.ANNOUNCE and not quiet then
+                announce(player, string.format('%s has reached step %d of the %s group!', player:getName(), g.step, g.group.name))
+            end
+        end
+    end
+
+    return reached
 end
 
 -----------------------------------
@@ -1448,6 +1626,7 @@ X.start = function(player, job, rank)
     end
 
     pcall(reward, player, job, rank + 1)
+    local okGroups, reached = pcall(X.payGroups, player)
     keepUp(player)
     local _, free = X.perks(player, job)
     if free > 0 then
@@ -1462,6 +1641,9 @@ X.start = function(player, job, rank)
     if player:getLocalVar('PRESTIGE_MG') ~= 0 then
         X.sendData(player, false)
         mg(player, string.format('NEW|%s|%d|%d', name, rank + 1, stars))
+        for _, g in ipairs(okGroups and reached or {}) do
+            mg(player, string.format('GROUP|%s|%d|%d', (g.group.name:gsub('|', '/')), g.step, #S.GROUP_STEPS))
+        end
     end
 
     return true
@@ -2065,6 +2247,12 @@ local function bonusLines(player)
         end
     end
 
+    for _, g in ipairs(X.groups(player)) do
+        if g.step > 0 then
+            lines[#lines + 1] = string.format('%s group, step %d: %s', g.group.name, g.step, groupText(g.group, g.step))
+        end
+    end
+
     return lines
 end
 
@@ -2110,6 +2298,32 @@ local function showHistory(player)
 
     if not any then
         tell(player, 'No job has been prestiged yet.')
+    end
+end
+
+-- !prestige groups: each group, what it gives now and what comes next
+X.showGroups = function(player)
+    local groups = X.groups(player)
+    if #groups == 0 then
+        tell(player, 'Job groups are switched off on this server.')
+        return
+    end
+
+    tell(player, 'Every rank of a job counts for its group. Each step gives a bonus on every job:')
+    for _, g in ipairs(groups) do
+        local names = {}
+        for job, name in eachJob() do
+            for _, mine in ipairs(isOpen(job) and g.group.jobs or {}) do
+                if mine == name then
+                    names[#names + 1] = name .. (X.rank(player, job) > 0 and ' ' .. X.rank(player, job) or '')
+                end
+            end
+        end
+
+        local want = groupNext(g)
+        tell(player, string.format('%s, step %d of %d (%s): %s', g.group.name, g.step, #S.GROUP_STEPS, table.concat(names, ', '),
+            g.step > 0 and groupText(g.group, g.step) or 'nothing yet'))
+        tell(player, want and string.format('   Next: %s, with %s.', groupText(g.group, g.step + 1), want) or '   All steps done!')
     end
 end
 
@@ -2390,9 +2604,15 @@ npcMenu = function(player)
         { 'More...', function(p)
             menu(p, 'Prestige', {
                 { 'What can I do next?', X.showNext },
+                { 'My job groups', X.showGroups },
                 { 'My bonuses', showBonuses },
-                { 'My history', showHistory },
-                { 'What each job gives', showRewards },
+                { 'History and job list...', function(q)
+                    menu(q, 'Prestige', {
+                        { 'My history', showHistory },
+                        { 'What each job gives', showRewards },
+                        { 'Back', npcMenu },
+                    })
+                end },
                 { 'Back', npcMenu },
             })
         end },
@@ -2419,6 +2639,8 @@ xi.module.registerCommand('prestige', {
             end
         elseif what == 'next' then
             X.showNext(player)
+        elseif what == 'groups' or what == 'group' then
+            X.showGroups(player)
         elseif what == 'gear' then
             X.gearCommand(player, how)
         elseif what == 'history' then
@@ -2445,6 +2667,7 @@ xi.module.registerCommand('prestige', {
         else
             showStatus(player)
             tell(player, '!prestige bonuses: what you have.   !prestige history: your ranks and runs.   !prestige rewards: what each job gives.')
+            tell(player, '!prestige groups: your job groups, and what their next steps need.')
             tell(player, '!prestige next: which jobs are ready, and what the others need.   !prestige gear: puts on what you wore before you prestiged this job.')
             tell(player, '!prestige perks: spend your perk points.   !prestige rival: who is after you, and the score.')
             tell(player, '!prestige rival off (or on): turns your rival off or on.   !prestige page: the full page (with Mistglass).   !prestige check: is everything working?')
@@ -2470,6 +2693,13 @@ xi.module.registerCommand('setprestige', {
         local target = player:getCursorTarget()
         target = target and target:isPC() and target or player
         target:setCharVar('PRESTIGE_' .. jobName, rank)
+        for _, g in ipairs(X.groups(target)) do -- (a step reached this way is not paid later)
+            local key = 'PRESTIGE_GROUP_' .. g.group.key
+            if g.step > target:getCharVar(key) then
+                target:setCharVar(key, g.step)
+            end
+        end
+
         X.refresh(target)
         if target:getLocalVar('PRESTIGE_MG') ~= 0 then
             X.sendData(target, false)
@@ -2590,6 +2820,7 @@ m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
         local ok, err = pcall(function()
             if p:getObjType() == xi.objType.PC and not isBot(p) then
                 X.payMilestones(p)
+                X.payGroups(p, true)
             end
 
             X.refresh(p)

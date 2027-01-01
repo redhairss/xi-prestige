@@ -518,4 +518,43 @@ do -- gear memory, racing your fastest run, what next, and the perk reminder (0.
     login(false); ok(heard(q, 'DRK has 2 perk points') and heard(q, 'other jobs: WAR 2.'), 'at a log in, all jobs'); login(true); ok(not heard(q, 'perk point'), 'not at every zone line')
     q.mjob = 1; login(true); ok(heard(q, 'WAR has 2 perk points') and not heard(q, 'other jobs'), 'after a job change'); login(true); ok(not heard(q, 'perk point'), 'once'); q.mjob = 7; login(true); ok(not heard(q, 'perk point'), 'a job without any'); q.mjob = 1; login(true); ok(heard(q, 'WAR has 2'), 'and back')
 end
+-- 0.9.0: job groups
+do
+    local X, S, M, cmd = xi.prestige, package.loaded['modules/prestige/lua/prestige_settings'], xi.mod, cmds.prestige
+    local main = xi.settings.main; local sd, gr = main.ENABLE_SCH_DNC, main.ENABLE_GEO_RUN; main.ENABLE_SCH_DNC, main.ENABLE_GEO_RUN = nil, nil
+    local seen = {}; for _, g in ipairs(S.GROUPS) do for _, j in ipairs(g.jobs) do ok(S.BONUSES[j] and not seen[j], 'one group each: ' .. j); seen[j] = true end
+        for _, b in ipairs(g.bonuses) do ok(xi.mod[b[1]] and #b[3] == #S.GROUP_STEPS, g.key) end; ok(xi.mod[g.top[1]], g.key) end
+    for j in pairs(S.BONUSES) do ok(seen[j], 'in a group: ' .. j) end
+    ok(eq(old3.GROUPS, S.GROUPS) and eq(old3.GROUP_STEPS, S.GROUP_STEPS), 'an old settings file gets them too')
+    local function who(vars, job) local q = entity(1, 900, 'Group'); q.mjob = job or 1; q.hpp = 100; for i = 1, 18 do q.jobs[i] = 75 end; for k, r in pairs(vars) do q.vars['PRESTIGE_' .. k] = r end; q.vars.XIFO_BATTLE_MARKS = 0; return q end
+    local function step(q, key) for _, g in ipairs(X.groups(q)) do if g.group.key == key then return g.step, g.ranks, g.jobs end end end
+    for _, c in ipairs({ { 0 }, { 0, WAR = 5 }, { 0, WAR = 1, MNK = 1 }, { 1, WAR = 2, MNK = 1 }, { 1, WAR = 5, MNK = 5 }, { 2, WAR = 4, MNK = 1, THF = 1 }, { 3, WAR = 5, MNK = 4, THF = 1 }, { 3, WAR = 5, MNK = 5, THF = 4 }, { 4, WAR = 5, MNK = 5, THF = 5 } }) do
+        local want = c[1]; c[1] = nil; ok(step(who(c), 'MELEE') == want, 'step ' .. want) end
+    for _, c in ipairs({ { 'RANGED', RNG = 5, COR = 5, BST = 5 }, { 'SUPPORT', WHM = 5, RDM = 5, BRD = 5 }, { 'NUKE', BLM = 5, SMN = 5, BLU = 5 } }) do local key = c[1]; c[1] = nil; ok(step(who(c), key) == 4, 'can be finished with 18 jobs: ' .. key) end
+    -- played: the third rank of two jobs brings step 1, paid and told once, on at once and only once
+    local q = who({ MNK = 2 }); X.refresh(q); ok((q.mods[M.ATT] or 0) == 0, 'nothing yet'); AREA = {}
+    local seenStep; for _, l in ipairs(X.preview(q)) do seenStep = seenStep or l:find('Step 1 of the Melee group, on every job: Attack +5', 1, true) end; ok(seenStep, 'shown before you say yes')
+    ok(X.start(q, 1, 0), 'prestiged'); run(); ok(q.mods[M.ATT] == 5 and heard(q, 'Melee group: step 1 of 4! On every job, for good: Attack +5.') and heard(q, 'You earned 150 Battle Marks (450 now)'), 'step 1')
+    local news; for _, a in ipairs(AREA) do news = news or a:find('step 1 of the Melee group', 1, true) end; ok(news, 'the server hears')
+    q.said = {}; X.payGroups(q); X.refresh(q); xi.player.onGameIn(q, false, true); run(); ok(q.vars.XIFO_BATTLE_MARKS == 450 and not heard(q, 'group: step') and q.mods[M.ATT] == 5, 'once')
+    local far; for _, l in ipairs(X.preview(who({}, 4))) do far = far or l:find('A rank for the Nuke group: 1 of 3', 1, true) end; ok(far, 'progress shown')
+    -- ranks from before this version: given at the next log in, without news
+    AREA = {}; q = who({ WHM = 5, RDM = 5, BRD = 5 }); xi.player.onGameIn(q, false, false); run(); ok(q.vars.XIFO_BATTLE_MARKS == 1950 and heard(q, 'Support group: step 4 of 4!') and #AREA == 0, 'paid for old ranks, quietly')
+    ok(q.mods[M.HP] == 40 and q.mods[M.MP] == 40 and q.mods[M.ENH_MAGIC_DURATION] == 10, 'all four steps and the top')
+    q.said = {}; cmd.onTrigger(q, 'bonuses'); ok(heard(q, 'Support group, step 4: Max HP +40, Max MP +40, Enhancing'), 'in the list')
+    q.said = {}; cmd.onTrigger(q, 'groups'); ok(heard(q, 'Support, step 4 of 4 (WHM 5, RDM 5, BRD 5)') and heard(q, 'All steps done!') and heard(q, 'Next: Attack +5, with 3 more ranks and 2 more different jobs.'), '!prestige groups')
+    for _, l in ipairs(q.said) do ok(#l < 200, 'short enough') end
+    q.said = {}; X.menu(q); pick(q, 'More'); pick(q, 'My job groups'); ok(heard(q, 'Support, step 4'), 'at the NPC'); X.menu(q); pick(q, 'More'); pick(q, 'History and'); pick(q, 'My history'); ok(heard(q, 'WHM: P1'), 'history still there')
+    -- a GM's rank pays nothing, now or later, and a lower one takes the bonus off again
+    q = who({ WAR = 2 }, 18); cmds.setprestige.onTrigger(q, 'MNK', 1); xi.player.onGameIn(q, false, false); run(); ok(q.vars.XIFO_BATTLE_MARKS == 0 and q.mods[M.ATT] == 5, 'GM'); cmds.setprestige.onTrigger(q, 'MNK', 0); ok(q.mods[M.ATT] == 0, 'off again'); cmds.setprestige.onTrigger(q, 'MNK', 1); ok(q.mods[M.ATT] == 5 and q.vars.XIFO_BATTLE_MARKS == 0, 'not paid twice')
+    -- optional jobs count only while switched on; bots get nothing; groups off
+    q = who({ BLM = 2, SCH = 1 }); q.jobs[20] = 75; ok(step(q, 'NUKE') == 0, 'SCH off'); main.ENABLE_SCH_DNC = 1; ok(step(q, 'NUKE') == 1, 'SCH on'); main.ENABLE_SCH_DNC = nil
+    local b = who({ WAR = 5, MNK = 5, THF = 5 }); b.vars['[Bot]Started'] = 1; xi.player.onGameIn(b); run(); ok(next(b.mods) == nil and not b.vars.PRESTIGE_GROUP_MELEE, 'bots')
+    local groups = S.GROUPS; S.GROUPS = {}; q = who({ WAR = 2, MNK = 2 }); X.refresh(q); X.payGroups(q); q.said = {}; cmd.onTrigger(q, 'groups'); ok((q.mods[M.ATT] or 0) == 0 and heard(q, 'switched off') and X.start(q, 1, 2), 'off'); run(); S.GROUPS = groups
+    -- what Mistglass gets
+    q = who({ MNK = 2, WHM = 5, RDM = 5, BRD = 5 }); q.vars.PRESTIGE_GROUP_SUPPORT = 4; q.loc.PRESTIGE_MG = 1; X.start(q, 1, 0); run(); local new, grp; for i, l in ipairs(q.said) do if l:find('[MG:P]NEW|WAR', 1, true) then new = i elseif l == '[MG:P]GROUP|Melee|1|4' then grp = i end end; ok(new and grp and grp > new, 'the banner lines, in order')
+    ok(not heard(q, 'GROUP|Support'), 'only the new one')
+    q.said = {}; X.sendData(q, false); ok(heard(q, '[MG:P]G|1|4|Melee|1|4|3|2|6|3|Attack +5|Attack +10|WAR,MNK,') and heard(q, '[MG:P]G|3|4|Support|4|4|15|3|0|0|Max HP +40, Max MP +40, Enhancing magic lasts 10% longer||WHM,'), 'the group lines'); for _, l in ipairs(q.said) do ok(#l < 220, 'fits: ' .. #l) end
+    main.ENABLE_SCH_DNC, main.ENABLE_GEO_RUN = sd, gr
+end
 io.write('ALL PASSED: ', n, ' checks\n')

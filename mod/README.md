@@ -2,7 +2,7 @@
 
 Take a job you've brought to 75 back to level 1, and keep a permanent bonus that works on **every** job you play. Five times per job, on all 18 jobs, plus Dancer, Scholar, Geomancer and Rune Fencer when your server has them switched on.
 
-> Version 0.8.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
+> Version 0.9.0, tested on XI: Forever Offline v0.5.8, v0.5.9, v0.5.10. Played on a live server since 0.2.0. What 0.4.0 added (perks, the rival, rewards during a run) passes its tests but is new to live play, so please report anything odd. Back up your world before you turn it on.
 
 ## How it works
 
@@ -53,6 +53,26 @@ Take a job you've brought to 75 back to level 1, and keep a permanent bonus that
 \*\* Time Mage comes with the Kingdom of Altonis mod by 35Mill_, and only counts where that mod is on. The four optional jobs are always open there, whatever their switches say, and the AF Exchange leaves out Dancer and Scholar armor, because Altonis has its own quests for it.
 
 All of these numbers are in `server/modules/prestige/lua/prestige_settings.lua`. Restart the server after changing them. Updates keep your copy. (Coming from before 0.4.0: bonuses you never changed get the new numbers by themselves; ones you changed are left alone. To keep the old numbers, add `BONUS_SET = 2,` to your file.)
+
+## Job groups
+
+Every prestige rank also counts for its job's group. Each step a group reaches gives a bonus on **every** job, for good, and Battle Marks once.
+
+| Group | Jobs | Bonus at step 1 / 2 / 3 / 4 | Extra at step 4 |
+|---|---|---|---|
+| Melee | WAR, MNK, THF, PLD, DRK, SAM, NIN, DRG, RUN | Attack +5/10/15/20 | Double Attack +2% |
+| Ranged and Pets | RNG, COR, BST, PUP | Ranged Attack +5/10/15/20 | Critical hit rate +2% |
+| Support | WHM, RDM, BRD, DNC, GEO, TIM | Max HP and Max MP +10/20/30/40 | Enhancing magic lasts 10% longer |
+| Nuke | BLM, SMN, BLU, SCH | Magic Accuracy +2/4/6/8 | Magic critical hit rate +2% |
+
+| Step | Ranks in the group, added up | From at least | Battle Marks |
+|---|---|---|---|
+| 1 | 3 | 2 different jobs | 150 |
+| 2 | 6 | 3 different jobs | 300 |
+| 3 | 10 | 3 different jobs | 500 |
+| 4 | 15 | 3 different jobs | 1,000 |
+
+Warrior at Prestige 2 and Monk at Prestige 1 make three ranks from two jobs: step 1 of Melee. `!prestige groups` shows where you stand. Ranks from before 0.9.0 count too. Mistglass shows them on its prestige page from version 0.41.0.
 
 ## The AF Exchange
 

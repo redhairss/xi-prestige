@@ -118,6 +118,23 @@ return {
                 { 'Double Time',   'DOUBLE_ATTACK',          { 2, 4, 6 },            'Double Attack +%d%%' } },
     },
 
+    -- Job groups: every prestige rank counts for its job's group, and each step a group reaches gives a bonus on ALL your
+    -- jobs, always. GROUP_STEPS: { ranks in the group added up, how many different jobs they must come from, Battle Marks }.
+    -- bonuses: { 'the stat', 'how it is shown', { at step 1, 2, 3, 4 } }; top: one more at the last step. key: what it is
+    -- saved under, so don't change that one. GROUPS = {} turns them off. A job can be in one group or in none.
+    GROUP_STEPS = { { 3, 2, 150 }, { 6, 3, 300 }, { 10, 3, 500 }, { 15, 3, 1000 } },
+    GROUPS = {
+        { key = 'MELEE', name = 'Melee', jobs = { 'WAR', 'MNK', 'THF', 'PLD', 'DRK', 'SAM', 'NIN', 'DRG', 'RUN' },
+          bonuses = { { 'ATT', 'Attack +%d', { 5, 10, 15, 20 } } }, top = { 'DOUBLE_ATTACK', 2, 'Double Attack +2%' } },
+        { key = 'RANGED', name = 'Ranged and Pets', jobs = { 'RNG', 'COR', 'BST', 'PUP' },
+          bonuses = { { 'RATT', 'Ranged Attack +%d', { 5, 10, 15, 20 } } }, top = { 'CRITHITRATE', 2, 'Critical hit rate +2%' } },
+        { key = 'SUPPORT', name = 'Support', jobs = { 'WHM', 'RDM', 'BRD', 'DNC', 'GEO', 'TIM' },
+          bonuses = { { 'HP', 'Max HP +%d', { 10, 20, 30, 40 } }, { 'MP', 'Max MP +%d', { 10, 20, 30, 40 } } },
+          top = { 'ENH_MAGIC_DURATION', 10, 'Enhancing magic lasts 10% longer' } },
+        { key = 'NUKE', name = 'Nuke', jobs = { 'BLM', 'SMN', 'BLU', 'SCH' },
+          bonuses = { { 'MACC', 'Magic Accuracy +%d', { 2, 4, 6, 8 } } }, top = { 'MAGIC_CRITHITRATE', 2, 'Magic critical hit rate +2%' } },
+    },
+
     -- The rival: an adventurer of your own job, gone wrong, who comes for you while you level a prestiged job back up.
     RIVAL = {
         ON     = true,                         -- false: no rivals for anyone (each player has a switch too: !prestige rival off)
